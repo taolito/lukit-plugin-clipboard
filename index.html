@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-resolved-theme="dark" data-material="mica">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>剪贴板便签 · Lukit</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="mode-main">
+  <div class="app-shell">
+    <!-- VIEW A: Sticky Notes Board (mounted directly under Lukit 760px SearchBar) -->
+    <div id="notesView" class="app-shell">
+      <div class="toolbar">
+        <div id="typeFilters" class="type-filters"></div>
+        <div class="toolbar-group">
+          <div id="colorFilters" class="color-dots" title="按便签纸颜色筛选"></div>
+          <div class="v-divider"></div>
+          <button id="btnNewSticky" class="primary-btn" title="手动新建一条便签写入剪贴板"></button>
+          <button id="btnPinMain" class="icon-btn" title="钉住主界面（失焦或复制时不自动隐藏）"></button>
+          <button id="btnOpenEdge" class="icon-btn" title="打开独立边缘界面"></button>
+          <button id="btnClearMain" class="icon-btn" title="清空剪贴板内容"></button>
+          <button id="btnOpenSettings" class="icon-btn" title="设置"></button>
+        </div>
+      </div>
+
+      <div id="notesGrid" class="notes-grid soft-scroll"></div>
+
+      <div class="status-footer">
+        <div>
+          <span id="countLabel">共 0 张便签</span>
+          <span style="margin:0 6px;">·</span>
+          <span>单击粘贴，悬浮可换纸色或置顶</span>
+        </div>
+        <div class="toolbar-group">
+          <span class="kbd-pill">↑↓←→</span>
+          <span class="kbd-pill">Enter 粘贴</span>
+          <span id="shortcutStatusPill" class="kbd-pill">独立界面快捷键：未设置</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- VIEW B: Inline Settings (mounted directly under Lukit 760px SearchBar) -->
+    <div id="settingsView" class="app-shell hidden">
+      <div class="toolbar">
+        <div class="toolbar-group" style="gap:10px;">
+          <button id="btnBackFromSettings" class="secondary-btn"></button>
+          <span style="font-size:13.5px;font-weight:600;">插件设置</span>
+          <span style="font-size:11.5px;color:var(--text-tertiary);">外观与表面材质自动跟随 Lukit 主程序</span>
+        </div>
+        <span class="kbd-pill">Esc 返回</span>
+      </div>
+
+      <div class="settings-body soft-scroll">
+        <div class="settings-card">
+          <div class="settings-card-left">
+            <div id="icoCloseOnCopy" class="settings-icon-box"></div>
+            <div>
+              <div class="settings-title">复制后自动关闭窗口</div>
+              <div class="settings-desc">点击便签完成复制后立即收起窗口（窗口已钉住时不收起）</div>
+            </div>
+          </div>
+          <button id="toggleCloseOnCopy" class="win-toggle is-on" aria-label="复制后自动关闭窗口"></button>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-left">
+            <div id="icoEdgeDir" class="settings-icon-box"></div>
+            <div>
+              <div class="settings-title">独立界面呼出方向</div>
+              <div class="settings-desc">设置独立边缘便签从屏幕哪一侧滑出</div>
+            </div>
+          </div>
+          <div id="edgeDirGroup" class="edge-seg"></div>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-left">
+            <div id="icoShortcut" class="settings-icon-box"></div>
+            <div>
+              <div class="settings-title">独立界面呼出快捷键</div>
+              <div class="settings-desc">默认留空；点击右侧录制全局组合键，按 Backspace 可清除</div>
+            </div>
+          </div>
+          <div class="toolbar-group">
+            <button id="btnRecordShortcut" class="shortcut-btn">未设置，点击录制</button>
+            <button id="btnClearShortcut" class="icon-btn hidden" title="清除快捷键"></button>
+          </div>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-left">
+            <div id="icoClearPinned" class="settings-icon-box"></div>
+            <div>
+              <div class="settings-title">清空时一并删除已钉住便签</div>
+              <div class="settings-desc">默认关闭，清空剪贴板时自动保留所有置顶便签</div>
+            </div>
+          </div>
+          <button id="toggleClearIncludePinned" class="win-toggle" aria-label="清空时一并删除已钉住便签"></button>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-left">
+            <div id="icoAutoColor" class="settings-icon-box"></div>
+            <div>
+              <div class="settings-title">按内容类型自动分配纸色</div>
+              <div class="settings-desc">文本=柠黄 · 代码=薄荷 · 链接=晴蓝 · 图片/色值=薰衣草</div>
+            </div>
+          </div>
+          <button id="toggleAutoColor" class="win-toggle is-on" aria-label="按内容类型自动分配纸色"></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- New Sticky Note Overlay -->
+  <div id="newNoteModal" class="overlay-backdrop hidden">
+    <div class="overlay-card">
+      <div class="toolbar">
+        <span style="font-size:13.5px;font-weight:600;">新建便签</span>
+        <button id="btnCloseNewNote" class="icon-btn"></button>
+      </div>
+      <div style="padding:14px;display:flex;flex-direction:column;gap:12px;">
+        <div id="newNoteColors" class="color-dots"></div>
+        <textarea id="newNoteInput" class="overlay-textarea" placeholder="输入文本、代码、链接或色值，保存后写入系统剪贴板..."></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px;">
+          <button id="btnCancelNewNote" class="secondary-btn">取消</button>
+          <button id="btnSaveNewNote" class="primary-btn">保存并写入剪贴板</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"><span class="toast-dot"></span><span id="toastText"></span></div>
+
+  <script src="icons.js"></script>
+  <script src="sdk.js"></script>
+  <script src="shared.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>

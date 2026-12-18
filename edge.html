@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-resolved-theme="dark" data-material="mica">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>剪贴板便签 · 独立边缘界面</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="mode-edge">
+  <div class="app-shell">
+    <!-- Clean Edge Drawer Header (No 4-direction switchers) -->
+    <div class="edge-header">
+      <div class="edge-title-wrap">
+        <span class="edge-dot"></span>
+        <span id="edgeTitle" class="edge-title">右侧便签贴</span>
+        <span id="edgeShortcutBadge" class="kbd-pill hidden"></span>
+      </div>
+      <div class="toolbar-group">
+        <button id="btnPinEdge" class="icon-btn" title="钉住边缘界面（失焦或复制时不自动隐藏）"></button>
+        <button id="btnClearEdge" class="icon-btn" title="清空剪贴板内容"></button>
+        <button id="btnEdgeSettings" class="icon-btn" title="设置"></button>
+        <button id="btnEdgeToMain" class="icon-btn" title="展开为 Lukit 主界面"></button>
+        <button id="btnCloseEdge" class="icon-btn" title="关闭边缘界面 (Esc)"></button>
+      </div>
+    </div>
+
+    <!-- Search + Color Filter Strip -->
+    <div class="edge-search-bar">
+      <input id="edgeSearchInput" class="edge-search-input" type="text" placeholder="快速过滤便签..." />
+      <div id="edgeColorFilters" class="color-dots"></div>
+    </div>
+
+    <!-- Adaptive Sticky Notes Container (vertical for left/right, horizontal for top/bottom) -->
+    <div id="edgeNotesList" class="notes-vertical soft-scroll"></div>
+  </div>
+
+  <div id="toast" class="toast"><span class="toast-dot"></span><span id="toastText"></span></div>
+
+  <script src="icons.js"></script>
+  <script src="sdk.js"></script>
+  <script src="shared.js"></script>
+  <script src="edge.js"></script>
+</body>
+</html>
