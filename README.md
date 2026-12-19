@@ -1,6 +1,6 @@
 <div align="center">
   <img src="./icon.svg" width="88" height="88" alt="剪切板插件图标" />
-  <h1>Lukit 剪切板插件 (<code>clipboard-sticky-notes</code>)</h1>
+  <h1>Lukit 剪切板插件 (<code>clipboard</code>)</h1>
   <p>融合多彩实体便签质感与 Fluent 2 柔雾美学的零依赖、纯离线 Lukit 剪切板历史插件</p>
 </div>
 
@@ -29,7 +29,7 @@
 
 ## 本地安装调试
 
-将 Release 中的插件压缩包解压后放入 `~/.lukit/plugins/clipboard-sticky-notes/`，重启 Lukit 即可通过关键词 `剪切板` / `剪贴板` / `便签` / `cb` 唤起。
+将 Release 中的插件压缩包解压后放入 `~/.lukit/plugins/clipboard/`，重启 Lukit 即可通过关键词 `剪切板` / `剪贴板` / `便签` / `cb` 唤起。
 
 ## 收录到 `taolito/lukit-store`
 
@@ -37,7 +37,7 @@
 
 ```json
 {
-  "id": "clipboard-sticky-notes",
+  "id": "clipboard",
   "repo": "taolito/lukit-plugin-clipboard",
   "category": "productivity"
 }
