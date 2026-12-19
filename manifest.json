@@ -1,8 +1,8 @@
 {
   "id": "clipboard-sticky-notes",
-  "name": "剪贴板便签",
-  "version": "0.1.0",
-  "description": "融合现实多彩便签纸质感与 Fluent 2 柔雾美学的剪贴板历史插件，支持主窗口停靠与屏幕四边独立抽屉快捷键呼出。",
+  "name": "剪切板",
+  "version": "0.2.2",
+  "description": "融合现实多彩便签纸质感与 Fluent 2 柔雾美学的剪切板历史插件，默认在主界面打开，支持屏幕四边独立抽屉快捷键呼出。",
   "author": "taolito",
   "entry": "index.html",
   "permissions": [
@@ -10,54 +10,23 @@
     "clipboardHistory.write",
     "clipboard.write",
     "window.create",
-    "window.hideAndPaste",
     "sync.read",
-    "sync.write"
+    "sync.write",
+    "window.hideAndPaste"
   ],
   "features": [
     {
       "code": "clipboard-notes",
-      "explain": "多彩便签剪贴板历史（支持搜索、分色、置顶与四边独立抽屉）",
+      "explain": "剪切板",
       "cmds": [
-        "剪贴板",
-        "便签",
         "剪切板",
+        "剪贴板",
+        "剪切版",
+        "便签",
         "clipboard",
         "sticky",
         "cb"
-      ],
-      "windowMode": {
-        "mode": "custom",
-        "entry": "edge.html",
-        "anchor": "right",
-        "width": 356,
-        "heightPercent": 86,
-        "margin": 12,
-        "transparent": true,
-        "alwaysOnTop": true,
-        "hideOnBlur": true,
-        "hideMainWindow": true,
-        "decorations": false,
-        "resizable": false,
-        "skipTaskbar": true,
-        "reusable": true
-      }
+      ]
     }
-  ],
-  "windowMode": {
-    "mode": "custom",
-    "entry": "edge.html",
-    "anchor": "right",
-    "width": 356,
-    "heightPercent": 86,
-    "margin": 12,
-    "transparent": true,
-    "alwaysOnTop": true,
-    "hideOnBlur": true,
-    "hideMainWindow": true,
-    "decorations": false,
-    "resizable": false,
-    "skipTaskbar": true,
-    "reusable": true
-  }
+  ]
 }
