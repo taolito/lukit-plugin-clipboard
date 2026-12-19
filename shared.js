@@ -1,7 +1,7 @@
 /* Shared Sticky Notes Classification, Layout Geometry, Settings & Renderer */
 window.StickyShared = (function () {
   const FEATURE_CODE = "clipboard-notes";
-  const EDGE_WINDOW_LABEL = "edge";
+  const EDGE_WINDOW_LABEL = FEATURE_CODE;
 
   const COLORS = [
     { id: "yellow", label: "柠黄", dot: "#E6BF4A" },
@@ -14,6 +14,7 @@ window.StickyShared = (function () {
 
   const DEFAULT_SETTINGS = {
     closeOnCopy: true,
+    pasteOnCopy: true,
     edgeDirection: "right",
     clearIncludePinned: false,
     autoColor: true,
@@ -93,6 +94,7 @@ window.StickyShared = (function () {
       mode: "custom",
       entry: "edge.html",
       label: EDGE_WINDOW_LABEL,
+      title: `剪切板 · ${EDGE_META[dir].label}`,
       anchor: dir,
       margin: 12,
       transparent: true,
@@ -248,6 +250,271 @@ window.StickyShared = (function () {
     toastTimer = setTimeout(() => el.classList.remove("is-show"), 2200);
   }
 
+
+  function sleep(ms) {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  async function invokeWithRetry(action, payload, attempts = 3, delayMs = 45) {
+    const SDK = window.LukitSDK;
+    let lastErr = null;
+    for (let i = 0; i < attempts; i++) {
+      try {
+        return await SDK.invoke(action, payload);
+      } catch (err) {
+        lastErr = err;
+        if (i < attempts - 1) {
+          await sleep(delayMs * (i + 1));
+        }
+      }
+    }
+    throw lastErr;
+  }
+
+  async function copyItemToClipboard(item) {
+    if (!item || !item.id) {
+      throw new Error("无效的剪切板记录");
+    }
+    const fallbackText = item.text || item.preview || "";
+
+    // 图片记录或有正文的记录：优先按 ID 写入系统剪贴板（带瞬时占锁重试，避免 Windows OpenClipboard 竞态）
+    if (item.kind === "image" || item.text) {
+      try {
+        await invokeWithRetry("clipboardHistory.copy", { id: item.id }, 3, 45);
+        return true;
+      } catch (err) {
+        if (item.kind === "image" || !fallbackText) {
+          throw err;
+        }
+      }
+    }
+
+    // 非图片记录回退到纯文本写入（同样带占锁重试）
+    if (fallbackText) {
+      await invokeWithRetry("clipboard.write", { text: fallbackText }, 3, 45);
+      return true;
+    }
+
+    throw new Error("该条记录没有可复制的内容");
+  }
+
+
+  async function pasteItemToCursor(item, opts = {}) {
+    if (!item || !item.id) {
+      throw new Error("无效的剪切板记录");
+    }
+    const SDK = window.LukitSDK;
+    const isStandalone = Boolean(SDK && SDK.isStandalone);
+    const keepOpen = Boolean(opts.keepOpen);
+    const pasteWhileOpen = keepOpen && Boolean(opts.pasteWhileOpen);
+    // 独立 WebView2 窗口关闭后 Windows 归还焦点需要约 240ms；保窗粘贴由宿主切回外部前景窗口，约 100ms 即可
+    const delayMs = keepOpen ? 100 : (isStandalone ? 240 : 180);
+    const fallbackText = item.text || item.preview || "";
+
+    if (item.kind === "image") {
+      try {
+        const imgRes = await invokeWithRetry("clipboardHistory.getImage", { id: item.id, full: true }, 2, 40);
+        if (imgRes && imgRes.dataUrl) {
+          const res = await invokeWithRetry(
+            "window.hideAndPaste",
+            { dataUrl: imgRes.dataUrl, keepOpen, pasteWhileOpen, delayMs },
+            3,
+            45
+          );
+          return res || { ok: true, pasted: !keepOpen };
+        }
+      } catch (_) {}
+      const res = await invokeWithRetry(
+        "clipboardHistory.paste",
+        { id: item.id, keepOpen, pasteWhileOpen },
+        3,
+        45
+      );
+      return res || { ok: true, pasted: !keepOpen };
+    }
+
+    if (fallbackText) {
+      try {
+        const res = await invokeWithRetry(
+          "window.hideAndPaste",
+          { text: fallbackText, keepOpen, pasteWhileOpen, delayMs },
+          3,
+          45
+        );
+        return res || { ok: true, pasted: !keepOpen };
+      } catch (_) {}
+    }
+
+    const res = await invokeWithRetry(
+      "clipboardHistory.paste",
+      { id: item.id, keepOpen, pasteWhileOpen },
+      3,
+      45
+    );
+    return res || { ok: true, pasted: !keepOpen };
+  }
+  function createPinnedOrderController() {
+    let frozenIds = null;
+    const selfCopiedIds = new Set();
+    const seenUpdatedAt = new Map();
+
+    function stamp(item) {
+      return String(item.updatedAt || item.createdAt || "");
+    }
+
+    function recordSnapshot(items) {
+      items.forEach((it) => seenUpdatedAt.set(it.id, stamp(it)));
+    }
+
+    function markSelfCopied(id, currentItems) {
+      if (!frozenIds) {
+        frozenIds = currentItems.map((it) => it.id);
+      }
+      selfCopiedIds.add(id);
+    }
+
+    function reset() {
+      frozenIds = null;
+      selfCopiedIds.clear();
+    }
+
+    function reconcile(incomingItems) {
+      // 一旦本次打开期间在钉住状态下点击过便签（frozenIds != null），
+      // 即使中途解除钉住也不立刻重排，直到下次重新打开窗口调用 reset() 才恢复最新排序
+      if (!frozenIds) {
+        recordSnapshot(incomingItems);
+        return incomingItems;
+      }
+
+      const byId = new Map();
+      incomingItems.forEach((it) => byId.set(it.id, it));
+
+      const promotedIds = [];
+      for (const it of incomingItems) {
+        const prevTs = seenUpdatedAt.get(it.id);
+        const curTs = stamp(it);
+        const isKnown = frozenIds.includes(it.id);
+
+        if (selfCopiedIds.has(it.id)) {
+          // 窗口内点击复制触发的变动：保持原位，不提到最上面
+          if (prevTs !== undefined && curTs !== prevTs) {
+            seenUpdatedAt.set(it.id, curTs);
+            selfCopiedIds.delete(it.id);
+          }
+        } else if (!isKnown || (prevTs !== undefined && curTs !== prevTs)) {
+          // 其他应用新复制的内容（全新记录或外部再次复制）：实时提到最上面
+          promotedIds.push(it.id);
+        }
+      }
+
+      const promotedSet = new Set(promotedIds);
+      const nextOrder = [
+        ...promotedIds,
+        ...frozenIds.filter((id) => byId.has(id) && !promotedSet.has(id)),
+      ];
+      const nextSet = new Set(nextOrder);
+      for (const it of incomingItems) {
+        if (!nextSet.has(it.id)) nextOrder.push(it.id);
+      }
+
+      frozenIds = nextOrder;
+      recordSnapshot(incomingItems);
+      return nextOrder.map((id) => byId.get(id)).filter(Boolean);
+    }
+
+    return { markSelfCopied, reconcile, reset };
+  }
+  function computeListSignature(filtered, opts) {
+    const { settings, selectedIndex, openColorMenuId, totalCount } = opts;
+    const rows = filtered.map((item) => {
+      const color = resolveColor(item, settings);
+      return `${item.id}|${item.updatedAt || item.createdAt || ""}|${item.pinned ? 1 : 0}|${color}`;
+    });
+    return `${totalCount}::${selectedIndex}::${openColorMenuId || ""}::${rows.join(";")}`;
+  }
+
+  function bindSafeListInteractions(container, handlers) {
+    let pointerDown = false;
+    let deferredRefresh = false;
+    let deferredTimer = null;
+    let actionBusy = false;
+
+    const releasePointer = () => {
+      if (!pointerDown) return;
+      pointerDown = false;
+      if (deferredRefresh) {
+        deferredRefresh = false;
+        clearTimeout(deferredTimer);
+        // 延后 140ms 再执行挂起刷新，确保紧随 pointerup 的 click 完整执行不被 DOM 重建打断
+        deferredTimer = setTimeout(() => {
+          if (!pointerDown && typeof handlers.onDeferredRefresh === "function") {
+            handlers.onDeferredRefresh();
+          }
+        }, 140);
+      }
+    };
+
+    container.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
+      pointerDown = true;
+      clearTimeout(deferredTimer);
+    });
+
+    window.addEventListener("pointerup", releasePointer);
+    window.addEventListener("pointercancel", releasePointer);
+    window.addEventListener("blur", releasePointer);
+
+    container.addEventListener("click", async (e) => {
+      const act = e.target.closest("[data-action]");
+      if (act) {
+        e.preventDefault();
+        e.stopPropagation();
+        const action = act.getAttribute("data-action");
+        const id = act.getAttribute("data-id");
+        const color = act.getAttribute("data-color");
+        if (typeof handlers.onAction === "function") {
+          await handlers.onAction({ action, id, color });
+        }
+        return;
+      }
+
+      if (e.target.closest("[data-stop-prop='true']")) {
+        e.stopPropagation();
+        return;
+      }
+
+      const card = e.target.closest("[data-note-id]");
+      if (!card) return;
+      const targetId = card.getAttribute("data-note-id");
+      const index = Number(card.getAttribute("data-note-index"));
+      if (!targetId || actionBusy) return;
+
+      // 就地切换选中态，避免重建列表 DOM
+      container.querySelectorAll(".sticky-note.is-selected").forEach((el) => {
+        if (el !== card) el.classList.remove("is-selected");
+      });
+      card.classList.add("is-selected");
+
+      actionBusy = true;
+      try {
+        card.classList.add("is-copied");
+        if (typeof handlers.onCardSelect === "function") {
+          await handlers.onCardSelect({ id: targetId, index, card });
+        }
+      } finally {
+        setTimeout(() => card.classList.remove("is-copied"), 220);
+        actionBusy = false;
+      }
+    });
+
+    return {
+      isPointerDown: () => pointerDown,
+      requestDeferredRefresh: () => {
+        deferredRefresh = true;
+      },
+    };
+  }
+
   return {
     FEATURE_CODE,
     EDGE_WINDOW_LABEL,
@@ -265,5 +532,10 @@ window.StickyShared = (function () {
     formatShortcutFromEvent,
     renderNoteCard,
     showToast,
+    copyItemToClipboard,
+    pasteItemToCursor,
+    createPinnedOrderController,
+    computeListSignature,
+    bindSafeListInteractions,
   };
 })();

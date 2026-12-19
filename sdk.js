@@ -1,5 +1,5 @@
-/* Unified Lukit v0.1.0 (1564bee) Plugin IPC Bridge
- * Supports both Main Window iframe (postMessage) and Standalone Custom Window (__lukitNativeInvoke)
+/* Unified Lukit Plugin IPC Bridge (compatible with Lukit bc251a2+)
+ * Supports both Main Window iframe (postMessage) and Standalone Custom Window (__lukitNativeInvoke + __lukitDispatchHostMessage)
  */
 (function () {
   const isStandalone = Boolean(window.__LUKIT_STANDALONE__);
@@ -10,6 +10,9 @@
   const inputListeners = new Set();
   const themeListeners = new Set();
   const routeListeners = new Set();
+  const lifecycleListeners = new Set();
+  const pinnedListeners = new Set();
+  const clipboardChangedListeners = new Set();
 
   function applyThemePayload(msg) {
     if (!msg || typeof msg !== "object") return;
@@ -48,6 +51,32 @@
 
     if (data.type === "lukit:route") {
       routeListeners.forEach((cb) => cb({ route: data.route || null, params: data.params || null }));
+      return;
+    }
+
+    if (data.type === "lukit:lifecycle") {
+      const payload = {
+        state: data.state === "hidden" ? "hidden" : "shown",
+        reason: typeof data.reason === "string" ? data.reason : "",
+        pinned: typeof data.pinned === "boolean" ? data.pinned : undefined,
+      };
+      lifecycleListeners.forEach((cb) => cb(payload));
+      return;
+    }
+
+    if (data.type === "lukit:pinned-changed") {
+      const pinned = Boolean(data.pinned);
+      pinnedListeners.forEach((cb) => cb({ pinned }));
+      return;
+    }
+
+    if (data.type === "lukit:clipboard-changed") {
+      const payload = {
+        id: data.id || null,
+        kind: data.kind || null,
+        updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : Date.now(),
+      };
+      clipboardChangedListeners.forEach((cb) => cb(payload));
     }
   });
 
@@ -99,5 +128,8 @@
     onInput(cb) { inputListeners.add(cb); },
     onTheme(cb) { themeListeners.add(cb); },
     onRoute(cb) { routeListeners.add(cb); },
+    onLifecycle(cb) { lifecycleListeners.add(cb); },
+    onPinnedChanged(cb) { pinnedListeners.add(cb); },
+    onClipboardChanged(cb) { clipboardChangedListeners.add(cb); },
   };
 })();

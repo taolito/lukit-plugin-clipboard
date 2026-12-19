@@ -397,12 +397,14 @@ html[data-material="acrylic"] body.mode-edge .app-shell {
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  min-height: 138px;
+  height: 146px;
+  min-height: 146px;
   cursor: pointer;
   transition: transform 0.2s var(--transition-spring), box-shadow 0.2s ease;
 }
 .notes-vertical .sticky-note {
-  min-height: 108px;
+  height: auto;
+  min-height: 120px;
   flex-shrink: 0;
 }
 .notes-horizontal .sticky-note {
@@ -491,13 +493,15 @@ html[data-resolved-theme="light"] .sticky-note.is-selected {
 .note-peach .note-sub { color: var(--note-peach-sub); }
 
 .note-inner {
-  padding: 10px 11px;
+  padding: 9px 11px 11px;
   display: flex;
   flex-direction: column;
   flex: 1;
   justify-content: space-between;
-  gap: 7px;
+  gap: 6px;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .note-head {
@@ -505,6 +509,7 @@ html[data-resolved-theme="light"] .sticky-note.is-selected {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .note-meta {
@@ -561,20 +566,24 @@ html[data-resolved-theme="light"] .sticky-note.is-selected {
 }
 
 .note-body {
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
+  padding-top: 2px;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .note-text {
   margin: 0;
   font-size: 12.5px;
-  line-height: 1.5;
+  line-height: 1.44;
+  max-height: calc(1.44em * 3);
   word-break: break-word;
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
@@ -583,11 +592,12 @@ html[data-resolved-theme="light"] .sticky-note.is-selected {
   margin: 0;
   font-family: var(--font-mono);
   font-size: 11.5px;
-  line-height: 1.46;
+  line-height: 1.4;
+  max-height: calc(1.4em * 3);
   white-space: pre-wrap;
   word-break: break-all;
   display: -webkit-box;
-  -webkit-line-clamp: 4;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   opacity: 0.94;
@@ -595,7 +605,8 @@ html[data-resolved-theme="light"] .sticky-note.is-selected {
 
 .note-link {
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.42;
+  max-height: calc(1.42em * 3);
   word-break: break-all;
   text-decoration: underline;
   text-underline-offset: 2px;
@@ -640,14 +651,16 @@ html[data-resolved-theme="light"] .sticky-note.is-selected {
   align-items: center;
   justify-content: space-between;
   font-size: 10.5px;
+  line-height: 1.2;
   padding-top: 2px;
+  flex-shrink: 0;
 }
 
 .note-kbd {
   font-family: var(--font-mono);
   font-size: 10px;
   opacity: 0.78;
-  padding-right: 8px;
+  padding-right: 12px;
 }
 
 /* Status Footer */
@@ -938,3 +951,15 @@ html[data-resolved-theme="light"] .sticky-note.is-selected {
 }
 
 .hidden { display: none !important; }
+
+/* Unified click reliability & instant copy feedback */
+.sticky-note {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+}
+
+.sticky-note.is-copied {
+  transform: translateY(-1px) scale(0.992);
+  box-shadow: 0 0 0 2px var(--accent), var(--note-shadow-hover);
+}

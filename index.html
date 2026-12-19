@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>剪贴板便签 · Lukit</title>
+  <title>剪切板 · Lukit</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="mode-main">
@@ -60,6 +60,17 @@
             </div>
           </div>
           <button id="toggleCloseOnCopy" class="win-toggle is-on" aria-label="复制后自动关闭窗口"></button>
+        </div>
+
+        <div class="settings-card">
+          <div class="settings-card-left">
+            <div id="icoPasteOnCopy" class="settings-icon-box"></div>
+            <div>
+              <div class="settings-title">复制时同时输入</div>
+              <div class="settings-desc">默认开启，点击便签复制后自动粘贴到光标所在输入框（含钉住窗口保窗粘贴）</div>
+            </div>
+          </div>
+          <button id="togglePasteOnCopy" class="win-toggle is-on" aria-label="复制时同时输入"></button>
         </div>
 
         <div class="settings-card">

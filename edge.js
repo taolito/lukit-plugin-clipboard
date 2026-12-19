@@ -18,9 +18,12 @@
     drawerPinned: false,
     clearConfirm: false,
     imageCache: new Map(),
+    lastRenderSig: "",
+    isCopying: false,
   };
 
   let clearTimer = null;
+  const orderCtrl = Shared.createPinnedOrderController();
 
   function hydrateIcons() {
     $("btnEdgeSettings").innerHTML = Icons.settings(14);
@@ -96,11 +99,22 @@
     }
   }
 
-  function renderNotes() {
+  function renderNotes(force = false) {
     const filtered = getFilteredItems();
     if (state.selectedIndex >= filtered.length) {
       state.selectedIndex = Math.max(0, filtered.length - 1);
     }
+    const sig = Shared.computeListSignature(filtered, {
+      settings: state.settings,
+      selectedIndex: state.selectedIndex,
+      openColorMenuId: state.openColorMenuId,
+      totalCount: state.items.length,
+    });
+    if (!force && sig === state.lastRenderSig) {
+      return;
+    }
+    state.lastRenderSig = sig;
+
     const listEl = $("edgeNotesList");
     if (!filtered.length) {
       listEl.innerHTML = `
@@ -124,7 +138,11 @@
     lazyLoadImages(filtered);
   }
 
-  async function refreshAll() {
+  async function refreshAll(force = false) {
+    if (!force && edgeListCtrl && edgeListCtrl.isPointerDown()) {
+      edgeListCtrl.requestDeferredRefresh();
+      return;
+    }
     state.settings = await Shared.loadSettings();
     state.edgeShortcut = await Shared.getEdgeShortcut();
     try {
@@ -133,26 +151,49 @@
     } catch (_) {}
     try {
       const res = await SDK.invoke("clipboardHistory.list", { limit: 100, offset: 0 });
-      state.items = (res && Array.isArray(res.items)) ? res.items : [];
+      if (res && Array.isArray(res.items)) {
+        state.items = orderCtrl.reconcile(res.items);
+      }
     } catch (_) {
-      state.items = [];
+      // 保留已有列表，避免瞬时错误清空界面
     }
     renderHeaderState();
     renderColorFilters();
-    renderNotes();
+    renderNotes(force);
   }
 
   async function pasteOrCopyItem(item) {
-    const keepOpen = !state.settings.closeOnCopy || state.drawerPinned;
+    if (state.isCopying) return;
+    state.isCopying = true;
+    const isPinned = Boolean(state.drawerPinned);
+    const shouldClose = Boolean(state.settings.closeOnCopy) && !isPinned;
+    const shouldPaste = Boolean(state.settings.pasteOnCopy);
+    if (!shouldClose) {
+      orderCtrl.markSelfCopied(item.id, state.items);
+    }
     try {
-      if (keepOpen) {
-        await SDK.invoke("clipboardHistory.copy", { id: item.id });
-        Shared.showToast(state.drawerPinned ? "已复制（边缘界面已钉住）" : "已复制到剪贴板");
+      if (shouldPaste) {
+        const res = await Shared.pasteItemToCursor(item, {
+          keepOpen: !shouldClose,
+          pasteWhileOpen: !shouldClose,
+        });
+        if (!shouldClose) {
+          const pasted = Boolean(res && res.pasted);
+          Shared.showToast(pasted ? "已复制并输入" : (isPinned ? "已复制（边缘界面已钉住）" : "已复制到剪贴板"));
+        }
       } else {
-        await SDK.invoke("clipboardHistory.paste", { id: item.id, keepOpen: false });
+        await Shared.copyItemToClipboard(item);
+        if (shouldClose) {
+          orderCtrl.reset();
+          await SDK.invoke("window.close", { label });
+        } else {
+          Shared.showToast(isPinned ? "已复制（边缘界面已钉住）" : "已复制到剪贴板");
+        }
       }
     } catch (err) {
-      Shared.showToast(`操作失败：${err.message}`);
+      Shared.showToast(`复制失败：${err.message}`);
+    } finally {
+      state.isCopying = false;
     }
   }
 
@@ -213,42 +254,38 @@
     }
   }, { passive: false });
 
-  $("edgeNotesList").addEventListener("click", async (e) => {
-    const act = e.target.closest("[data-action]");
-    if (act) {
-      e.stopPropagation();
-      const action = act.getAttribute("data-action");
-      const id = act.getAttribute("data-id");
+  const edgeListCtrl = Shared.bindSafeListInteractions($("edgeNotesList"), {
+    onDeferredRefresh: () => refreshAll(false),
+    onAction: async ({ action, id, color }) => {
       const item = state.items.find((x) => x.id === id);
       if (!item) return;
-
       if (action === "color-menu") {
         state.openColorMenuId = state.openColorMenuId === id ? null : id;
         renderNotes();
       } else if (action === "set-color") {
         const key = item.contentHash || item.id;
-        state.settings.colorMap[key] = act.getAttribute("data-color");
+        state.settings.colorMap[key] = color;
         state.openColorMenuId = null;
         await Shared.saveSettings(state.settings);
-        renderNotes();
+        renderNotes(true);
       } else if (action === "pin") {
         await SDK.invoke("clipboardHistory.pin", { id, pinned: !item.pinned });
-        await refreshAll();
+        await refreshAll(true);
       } else if (action === "delete") {
         await SDK.invoke("clipboardHistory.delete", { id });
-        await refreshAll();
+        await refreshAll(true);
       }
-      return;
-    }
-    if (e.target.closest("[data-stop-prop='true']")) return;
-    const card = e.target.closest("[data-note-id]");
-    if (!card) return;
-    const id = card.getAttribute("data-note-id");
-    state.selectedIndex = Number(card.getAttribute("data-note-index"));
-    state.openColorMenuId = null;
-    const item = state.items.find((x) => x.id === id);
-    if (item) await pasteOrCopyItem(item);
-    renderNotes();
+    },
+    onCardSelect: async ({ id, index }) => {
+      state.selectedIndex = index;
+      const hadMenu = state.openColorMenuId !== null;
+      state.openColorMenuId = null;
+      const item = state.items.find((x) => x.id === id);
+      if (item) {
+        await pasteOrCopyItem(item);
+      }
+      if (hadMenu) renderNotes();
+    },
   });
 
   $("btnPinEdge").addEventListener("click", async () => {
@@ -288,6 +325,7 @@
   });
 
   $("btnCloseEdge").addEventListener("click", () => {
+    orderCtrl.reset();
     SDK.invoke("window.close", { label }).catch(() => {});
   });
 
@@ -302,7 +340,8 @@
         Shared.showToast("边缘界面已钉住，请先取消钉住或点关闭");
         return;
       }
-      SDK.invoke("window.close", { label }).catch(() => {});
+      orderCtrl.reset();
+    SDK.invoke("window.close", { label }).catch(() => {});
       return;
     }
 
@@ -335,14 +374,53 @@
     }
   });
 
-  window.addEventListener("focus", () => {
-    refreshAll();
+  async function refreshHistoryOnly(force = false) {
+    if (!force && edgeListCtrl && edgeListCtrl.isPointerDown()) {
+      edgeListCtrl.requestDeferredRefresh();
+      return;
+    }
+    try {
+      const res = await SDK.invoke("clipboardHistory.list", { limit: 100, offset: 0 });
+      if (res && Array.isArray(res.items)) {
+        state.items = orderCtrl.reconcile(res.items);
+        renderNotes(force);
+      }
+    } catch (_) {}
+  }
+
+  // 对接宿主统一生命周期事件：窗口隐藏时重置冻结顺序，重新打开时立即按真实顺序重排
+  SDK.onLifecycle(({ state: lifeState, pinned }) => {
+    if (typeof pinned === "boolean" && state.drawerPinned !== pinned) {
+      state.drawerPinned = pinned;
+      renderHeaderState();
+    }
+    if (lifeState === "hidden") {
+      orderCtrl.reset();
+      return;
+    }
+    if (lifeState === "shown") {
+      orderCtrl.reset();
+      refreshAll(true);
+    }
+  });
+
+  // 同步宿主钉住状态变化（解除钉住本身不重排，仅更新按钮状态）
+  SDK.onPinnedChanged(({ pinned }) => {
+    if (state.drawerPinned !== pinned) {
+      state.drawerPinned = pinned;
+      renderHeaderState();
+    }
+  });
+
+  // 接收宿主剪贴板实时推送：外部新复制 0 延迟出现在顶部，钉住界面内自复制保持原位
+  SDK.onClipboardChanged(() => {
+    refreshHistoryOnly(false);
   });
 
   async function init() {
     hydrateIcons();
     await SDK.initTheme();
-    await refreshAll();
+    await refreshAll(true);
     $("edgeSearchInput").focus();
   }
 
