@@ -5,7 +5,7 @@
     window.location.replace("edge.html");
     return;
   }
-  const SDK = window.LukitSDK;
+  const SDK = window.LukitBridge;
   const Shared = window.StickyShared;
   const Icons = window.StickyIcons;
   const $ = (id) => document.getElementById(id);
@@ -424,7 +424,8 @@
 
   $("btnClearShortcut").addEventListener("click", async () => {
     try {
-      await SDK.invoke("shortcuts.unbind", { featureCode: Shared.FEATURE_CODE, openMode: "window" });
+      await SDK.invoke("shortcuts.unbind", { featureCode: Shared.EDGE_PAGE_ID });
+      SDK.invoke("shortcuts.unbind", { featureCode: Shared.FEATURE_CODE, openMode: "window" }).catch(() => {});
       state.edgeShortcut = "";
       state.isRecordingShortcut = false;
       renderSettingsView();
@@ -485,7 +486,8 @@
       }
       if (e.key === "Backspace" || e.key === "Delete") {
         try {
-          await SDK.invoke("shortcuts.unbind", { featureCode: Shared.FEATURE_CODE, openMode: "window" });
+          await SDK.invoke("shortcuts.unbind", { featureCode: Shared.EDGE_PAGE_ID });
+      SDK.invoke("shortcuts.unbind", { featureCode: Shared.FEATURE_CODE, openMode: "window" }).catch(() => {});
           state.edgeShortcut = "";
         } catch (_) {}
         state.isRecordingShortcut = false;
@@ -504,8 +506,7 @@
         await SDK.invoke("window.setLayout", Shared.buildEdgeWindowSpec(state.settings.edgeDirection, false));
         await SDK.invoke("shortcuts.bind", {
           hotkey: combo,
-          featureCode: Shared.FEATURE_CODE,
-          openMode: "window",
+          featureCode: Shared.EDGE_PAGE_ID,
         });
         state.edgeShortcut = combo;
         state.isRecordingShortcut = false;
@@ -580,8 +581,8 @@
     renderNotes();
   });
 
-  SDK.onRoute(({ route, params }) => {
-    if (route === "settings") {
+  SDK.onRoute(({ route, params, pageId }) => {
+    if (route === "settings" || pageId === "settings") {
       switchSubView("settings", Boolean(params && params.from === "edge"));
     } else {
       orderCtrl.reset();

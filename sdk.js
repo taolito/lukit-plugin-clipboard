@@ -1,15 +1,22 @@
-/* Unified Lukit Plugin IPC Bridge (compatible with Lukit bc251a2+)
- * Supports both Main Window iframe (postMessage) and Standalone Custom Window (__lukitNativeInvoke + __lukitDispatchHostMessage)
+/* Lukit Clipboard Plugin Bridge built on official @taolito/lukit-plugin-sdk (lukit-sdk.js)
+ * Delegates core IPC, route, input, theme, and escape transport to window.LukitSDK.createClient,
+ * while syncing DOM theme attributes and listening to clipboard-specific host push events.
  */
 (function () {
-  const isStandalone = Boolean(window.__LUKIT_STANDALONE__);
+  if (!window.LukitSDK || typeof window.LukitSDK.createClient !== "function") {
+    throw new Error("@taolito/lukit-plugin-sdk (lukit-sdk.js) must be loaded before sdk.js");
+  }
+
+  const client = window.LukitSDK.createClient({
+    defaultTimeoutMs: 12000,
+    bindEscapeKey: false,
+  });
+
+  const ctx = client.getWindowContext();
+  const isStandalone = Boolean(ctx && ctx.standalone);
   const isInIframe = !isStandalone && window.parent && window.parent !== window;
 
-  let reqSeq = 1;
-  const pending = new Map();
-  const inputListeners = new Set();
   const themeListeners = new Set();
-  const routeListeners = new Set();
   const lifecycleListeners = new Set();
   const pinnedListeners = new Set();
   const clipboardChangedListeners = new Set();
@@ -26,33 +33,13 @@
     themeListeners.forEach((cb) => cb({ resolvedTheme: resolved, material }));
   }
 
+  client.onThemeChange((theme) => {
+    applyThemePayload(theme);
+  });
+
   window.addEventListener("message", (event) => {
     const data = event.data;
     if (!data || typeof data !== "object") return;
-
-    if (data.type === "lukit:response" && pending.has(data.reqId)) {
-      const { resolve, reject } = pending.get(data.reqId);
-      pending.delete(data.reqId);
-      if (data.ok) resolve(data.data);
-      else reject(new Error(data.error || "Lukit plugin invoke failed"));
-      return;
-    }
-
-    if (data.type === "lukit:input") {
-      const val = typeof data.value === "string" ? data.value : "";
-      inputListeners.forEach((cb) => cb(val));
-      return;
-    }
-
-    if (data.type === "lukit:theme") {
-      applyThemePayload(data);
-      return;
-    }
-
-    if (data.type === "lukit:route") {
-      routeListeners.forEach((cb) => cb({ route: data.route || null, params: data.params || null }));
-      return;
-    }
 
     if (data.type === "lukit:lifecycle") {
       const payload = {
@@ -80,56 +67,55 @@
     }
   });
 
-  function invoke(action, payload = {}) {
-    if (isStandalone && typeof window.__lukitNativeInvoke === "function") {
-      return window.__lukitNativeInvoke(action, payload);
-    }
-    if (isInIframe) {
-      return new Promise((resolve, reject) => {
-        const reqId = reqSeq++;
-        pending.set(reqId, { resolve, reject });
-        window.parent.postMessage({ type: "lukit:invoke", reqId, action, payload }, "*");
-        setTimeout(() => {
-          if (pending.has(reqId)) {
-            pending.delete(reqId);
-            reject(new Error(`Lukit IPC timeout: ${action}`));
-          }
-        }, 12000);
-      });
-    }
-    return Promise.reject(new Error("Lukit host runtime not detected"));
-  }
-
-  function escape() {
-    if (isInIframe) {
-      window.parent.postMessage({ type: "lukit:escape" }, "*");
-    } else if (isStandalone) {
-      invoke("window.close", { label: window.__LUKIT_STANDALONE__?.label }).catch(() => {});
-    }
-  }
-
   async function initTheme() {
     if (window.__LUKIT_THEME__) {
       applyThemePayload(window.__LUKIT_THEME__);
     }
     try {
-      const info = await invoke("theme.get", {});
+      const info = await client.theme.get();
       if (info) applyThemePayload(info);
     } catch (_) {}
   }
 
-  window.LukitSDK = {
+  window.LukitBridge = {
+    client,
     isStandalone,
     isInIframe,
-    context: window.__LUKIT_STANDALONE__ || null,
-    invoke,
-    escape,
+    context: isStandalone ? ctx : null,
+    invoke(action, payload = {}, timeoutMs) {
+      return client.invoke(action, payload, timeoutMs);
+    },
+    escape() {
+      return client.escape();
+    },
     initTheme,
-    onInput(cb) { inputListeners.add(cb); },
-    onTheme(cb) { themeListeners.add(cb); },
-    onRoute(cb) { routeListeners.add(cb); },
-    onLifecycle(cb) { lifecycleListeners.add(cb); },
-    onPinnedChanged(cb) { pinnedListeners.add(cb); },
-    onClipboardChanged(cb) { clipboardChangedListeners.add(cb); },
+    onInput(cb) {
+      return client.onInput(cb);
+    },
+    onTheme(cb) {
+      themeListeners.add(cb);
+      return () => themeListeners.delete(cb);
+    },
+    onRoute(cb) {
+      return client.onRouteChange((ev) => {
+        cb({
+          route: ev.route || null,
+          params: ev.params || null,
+          pageId: ev.pageId || null,
+        });
+      });
+    },
+    onLifecycle(cb) {
+      lifecycleListeners.add(cb);
+      return () => lifecycleListeners.delete(cb);
+    },
+    onPinnedChanged(cb) {
+      pinnedListeners.add(cb);
+      return () => pinnedListeners.delete(cb);
+    },
+    onClipboardChanged(cb) {
+      clipboardChangedListeners.add(cb);
+      return () => clipboardChangedListeners.delete(cb);
+    },
   };
 })();

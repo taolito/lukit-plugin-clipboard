@@ -1,7 +1,7 @@
 {
   "id": "clipboard",
   "name": "剪切板",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "融合多彩实体便签质感与 Fluent 2 柔雾美学的剪切板历史插件，支持主搜索栏直连检索、四边独立抽屉与钉住保窗直接粘贴。",
   "author": "taolito",
   "entry": "index.html",
@@ -28,6 +28,53 @@
     "sync.read",
     "sync.write",
     "window.hideAndPaste"
+  ],
+  "pages": [
+    {
+      "id": "main",
+      "title": "主界面",
+      "kind": "main",
+      "default": true,
+      "entry": "index.html",
+      "shortcut": {
+        "allow": true
+      }
+    },
+    {
+      "id": "edge",
+      "title": "独立边缘抽屉",
+      "kind": "window",
+      "entry": "edge.html",
+      "windowMode": {
+        "mode": "custom",
+        "entry": "edge.html",
+        "width": 356,
+        "heightPercent": 86,
+        "anchor": "right",
+        "margin": 12,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "hideOnBlur": true,
+        "hideMainWindow": true,
+        "decorations": false,
+        "resizable": false,
+        "skipTaskbar": true,
+        "reusable": true
+      },
+      "shortcut": {
+        "allow": true
+      }
+    },
+    {
+      "id": "settings",
+      "title": "插件设置",
+      "kind": "main",
+      "entry": "index.html",
+      "route": "settings",
+      "shortcut": {
+        "allow": true
+      }
+    }
   ],
   "features": [
     {

@@ -1,6 +1,6 @@
 /* Lukit Clipboard Sticky Notes — Independent 4-Edge Drawer Controller */
 (function () {
-  const SDK = window.LukitSDK;
+  const SDK = window.LukitBridge;
   const Shared = window.StickyShared;
   const Icons = window.StickyIcons;
   const $ = (id) => document.getElementById(id);

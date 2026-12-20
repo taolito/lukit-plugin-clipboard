@@ -1,7 +1,8 @@
 /* Shared Sticky Notes Classification, Layout Geometry, Settings & Renderer */
 window.StickyShared = (function () {
   const FEATURE_CODE = "clipboard-notes";
-  const EDGE_WINDOW_LABEL = FEATURE_CODE;
+  const EDGE_PAGE_ID = "edge";
+  const EDGE_WINDOW_LABEL = EDGE_PAGE_ID;
 
   const COLORS = [
     { id: "yellow", label: "柠黄", dot: "#E6BF4A" },
@@ -146,7 +147,8 @@ window.StickyShared = (function () {
     const dir = EDGE_META[direction] ? direction : "right";
     const isHoriz = EDGE_META[dir].horizontal;
     const base = {
-      featureCode: FEATURE_CODE,
+      pageId: EDGE_PAGE_ID,
+      featureCode: EDGE_PAGE_ID,
       mode: "custom",
       entry: "edge.html",
       label: EDGE_WINDOW_LABEL,
@@ -170,7 +172,7 @@ window.StickyShared = (function () {
 
   async function loadSettings() {
     try {
-      const raw = await window.LukitSDK.invoke("sync.read", {});
+      const raw = await window.LukitBridge.invoke("sync.read", {});
       if (raw && typeof raw === "object") {
         return {
           ...DEFAULT_SETTINGS,
@@ -184,15 +186,15 @@ window.StickyShared = (function () {
 
   async function saveSettings(settings) {
     try {
-      await window.LukitSDK.invoke("sync.write", { data: settings });
+      await window.LukitBridge.invoke("sync.write", { data: settings });
     } catch (_) {}
   }
 
   async function getEdgeShortcut() {
     try {
-      const res = await window.LukitSDK.invoke("shortcuts.list", {});
+      const res = await window.LukitBridge.invoke("shortcuts.list", {});
       const items = (res && Array.isArray(res.items)) ? res.items : [];
-      const hit = items.find((it) => it.openMode === "window");
+      const hit = items.find((it) => it.featureCode === EDGE_PAGE_ID) || items.find((it) => it.openMode === "window");
       return hit ? hit.hotkey || "" : "";
     } catch (_) {
       return "";
@@ -378,7 +380,7 @@ window.StickyShared = (function () {
   }
 
   async function invokeWithRetry(action, payload, attempts = 3, delayMs = 45) {
-    const SDK = window.LukitSDK;
+    const SDK = window.LukitBridge;
     let lastErr = null;
     for (let i = 0; i < attempts; i++) {
       try {
@@ -426,7 +428,7 @@ window.StickyShared = (function () {
     if (!item || !item.id) {
       throw new Error("无效的剪切板记录");
     }
-    const SDK = window.LukitSDK;
+    const SDK = window.LukitBridge;
     const isStandalone = Boolean(SDK && SDK.isStandalone);
     const keepOpen = Boolean(opts.keepOpen);
     const pasteWhileOpen = keepOpen && Boolean(opts.pasteWhileOpen);
@@ -630,6 +632,7 @@ window.StickyShared = (function () {
 
   return {
     FEATURE_CODE,
+    EDGE_PAGE_ID,
     EDGE_WINDOW_LABEL,
     COLORS,
     DEFAULT_SETTINGS,
