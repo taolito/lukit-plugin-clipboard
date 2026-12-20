@@ -1035,3 +1035,32 @@ html[data-resolved-theme="light"] .sticky-note.is-selected {
   min-width: 0;
   flex: 1;
 }
+
+/* Image-File Card: Image Preview + Path */
+.note-img-file-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+.note-img-wrap-compact {
+  height: 52px;
+}
+.note-img-placeholder {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0.72;
+}
+.note-img-path {
+  font-size: 10.5px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.88;
+}

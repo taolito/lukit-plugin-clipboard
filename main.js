@@ -93,8 +93,12 @@
           state.imageCache.set(item.id, res.dataUrl);
           const slot = document.querySelector(`[data-lazy-img="${CSS.escape(item.id)}"]`);
           if (slot) slot.innerHTML = `<img src="${res.dataUrl}" alt="剪贴板图片" />`;
+        } else {
+          state.imageCache.set(item.id, "__ERR__");
         }
-      } catch (_) {}
+      } catch (_) {
+        state.imageCache.set(item.id, "__ERR__");
+      }
     }
   }
 

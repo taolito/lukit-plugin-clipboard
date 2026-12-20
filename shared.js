@@ -70,7 +70,7 @@ window.StickyShared = (function () {
   }
 
   function hasPreviewImage(item) {
-    return Boolean(item && (item.kind === "image" || item.thumbFile || item.imageFile));
+    return Boolean(item && (item.kind === "image" || isImageFilesItem(item) || item.thumbFile || item.imageFile));
   }
 
   function formatFileSize(bytes) {
@@ -250,27 +250,30 @@ window.StickyShared = (function () {
     const text = item.text || item.preview || "";
     let bodyHtml = "";
     if (item.kind === "image") {
-      const dataUrl = imageCache.get(item.id);
+      const cached = imageCache.get(item.id);
+      const dataUrl = cached && cached !== "__ERR__" ? cached : "";
       bodyHtml = `
         <div class="note-img-wrap" data-lazy-img="${escapeHtml(item.id)}">
-          ${dataUrl ? `<img src="${dataUrl}" alt="剪贴板图片" />` : `<span class="note-sub" style="font-size:11px;">加载缩略图...</span>`}
+          ${dataUrl ? `<img src="${dataUrl}" alt="剪贴板图片" />` : `<span class="note-sub" style="font-size:11px;">${cached === "__ERR__" ? "暂无预览" : "加载缩略图..."}</span>`}
         </div>
       `;
     } else if (filesList.length > 0) {
-      if (filesList.length === 1 && hasPreviewImage(item)) {
+      if (isImageFilesItem(item) || (filesList.length === 1 && hasPreviewImage(item))) {
         const f0 = filesList[0];
-        const dataUrl = imageCache.get(item.id);
-        const dim = item.width && item.height ? `${item.width} × ${item.height}` : "";
-        const parent = getParentDir(f0.path);
+        const cached = imageCache.get(item.id);
+        const hasValidImg = Boolean(cached && cached !== "__ERR__");
+        const pathLabel = filesList.length > 1
+          ? `${f0.path} 等 ${filesList.length} 张`
+          : (f0.path || f0.name || "");
+        const extBadge = (f0.ext || "IMG").toUpperCase();
         bodyHtml = `
-          <div class="note-file-thumb-row">
-            <div class="note-file-thumb" data-lazy-img="${escapeHtml(item.id)}">
-              ${dataUrl ? `<img src="${dataUrl}" alt="${escapeHtml(f0.name)}" />` : `<span class="note-sub" style="font-size:10px;">预览</span>`}
+          <div class="note-img-file-wrap">
+            <div class="note-img-wrap note-img-wrap-compact" data-lazy-img="${escapeHtml(item.id)}">
+              ${hasValidImg
+                ? `<img src="${cached}" alt="${escapeHtml(f0.name)}" />`
+                : `<span class="note-img-placeholder">${Icons.image(15)}<span>${escapeHtml(extBadge)}</span></span>`}
             </div>
-            <div class="note-file-meta">
-              <div class="note-file-name" title="${escapeHtml(f0.path)}">${escapeHtml(f0.name)}</div>
-              <div class="note-sub note-file-sub" title="${escapeHtml(parent)}">${escapeHtml(dim || parent || "图片文件")}</div>
-            </div>
+            <div class="note-sub note-img-path" title="${escapeHtml(pathLabel)}">${escapeHtml(pathLabel)}</div>
           </div>
         `;
       } else if (filesList.length === 1) {
