@@ -47,8 +47,46 @@ window.StickyShared = (function () {
       .replace(/"/g, "&quot;");
   }
 
+  function isFilesItem(item) {
+    return Boolean(item && (item.kind === "files" || (Array.isArray(item.files) && item.files.length > 0)));
+  }
+
+  function hasPreviewImage(item) {
+    return Boolean(item && (item.kind === "image" || item.thumbFile || item.imageFile));
+  }
+
+  function formatFileSize(bytes) {
+    const n = Number(bytes);
+    if (!Number.isFinite(n) || n <= 0) return "";
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
+    if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+
+  function getParentDir(path) {
+    if (!path) return "";
+    const norm = String(path).replace(/[\\/]+$/, "");
+    const idx = Math.max(norm.lastIndexOf("\\"), norm.lastIndexOf("/"));
+    return idx > 0 ? norm.slice(0, idx) : "";
+  }
+
+  function getSearchableText(item) {
+    if (!item) return "";
+    const parts = [item.text || "", item.preview || ""];
+    if (Array.isArray(item.files) && item.files.length) {
+      for (const f of item.files) {
+        if (f && f.name) parts.push(f.name);
+        if (f && f.path) parts.push(f.path);
+        if (f && f.ext) parts.push(f.ext);
+      }
+    }
+    return parts.join(" ").toLowerCase();
+  }
+
   function classifyItem(item) {
     if (item.kind === "image") return "image";
+    if (isFilesItem(item)) return "file";
     const text = (item.text || item.preview || "").trim();
     if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(text) || /^rgba?\([^)]+\)$/i.test(text)) {
       return "color";
@@ -172,9 +210,20 @@ window.StickyShared = (function () {
       : category === "color" ? Icons.palette(12)
       : Icons.text(12);
 
-    const labelText = item.kind === "image"
-      ? `${item.width || "?"} × ${item.height || "?"}`
-      : (TYPE_META[category] ? TYPE_META[category].label : "文本");
+    const filesList = isFilesItem(item) && Array.isArray(item.files) ? item.files : [];
+    let labelText = TYPE_META[category] ? TYPE_META[category].label : "文本";
+    if (item.kind === "image") {
+      const sz = formatFileSize(item.sizeBytes);
+      labelText = `${item.width || "?"} × ${item.height || "?"}${sz ? ` · ${sz}` : ""}`;
+    } else if (filesList.length === 1) {
+      const f0 = filesList[0];
+      const sz = formatFileSize(f0.size || item.sizeBytes);
+      const kindLabel = f0.isDir ? "文件夹" : (f0.ext ? `${f0.ext.toUpperCase()} 文件` : "文件");
+      labelText = sz ? `${kindLabel} · ${sz}` : kindLabel;
+    } else if (filesList.length > 1) {
+      const sz = formatFileSize(item.sizeBytes);
+      labelText = `${filesList.length} 个文件${sz ? ` · ${sz}` : ""}`;
+    }
 
     const text = item.text || item.preview || "";
     let bodyHtml = "";
@@ -185,6 +234,54 @@ window.StickyShared = (function () {
           ${dataUrl ? `<img src="${dataUrl}" alt="剪贴板图片" />` : `<span class="note-sub" style="font-size:11px;">加载缩略图...</span>`}
         </div>
       `;
+    } else if (filesList.length > 0) {
+      if (filesList.length === 1 && hasPreviewImage(item)) {
+        const f0 = filesList[0];
+        const dataUrl = imageCache.get(item.id);
+        const dim = item.width && item.height ? `${item.width} × ${item.height}` : "";
+        const parent = getParentDir(f0.path);
+        bodyHtml = `
+          <div class="note-file-thumb-row">
+            <div class="note-file-thumb" data-lazy-img="${escapeHtml(item.id)}">
+              ${dataUrl ? `<img src="${dataUrl}" alt="${escapeHtml(f0.name)}" />` : `<span class="note-sub" style="font-size:10px;">预览</span>`}
+            </div>
+            <div class="note-file-meta">
+              <div class="note-file-name" title="${escapeHtml(f0.path)}">${escapeHtml(f0.name)}</div>
+              <div class="note-sub note-file-sub" title="${escapeHtml(parent)}">${escapeHtml(dim || parent || "图片文件")}</div>
+            </div>
+          </div>
+        `;
+      } else if (filesList.length === 1) {
+        const f0 = filesList[0];
+        const badge = f0.isDir ? "DIR" : (f0.ext ? f0.ext.slice(0, 5).toUpperCase() : "FILE");
+        const parent = getParentDir(f0.path);
+        bodyHtml = `
+          <div class="note-file-list">
+            <div class="note-file-row">
+              <span class="note-file-ext">${escapeHtml(badge)}</span>
+              <span class="note-file-name" title="${escapeHtml(f0.path)}">${escapeHtml(f0.name)}</span>
+            </div>
+            ${parent ? `<div class="note-sub note-file-sub" title="${escapeHtml(parent)}">${escapeHtml(parent)}</div>` : ""}
+          </div>
+        `;
+      } else {
+        const shown = filesList.slice(0, 2);
+        const extra = filesList.length - shown.length;
+        bodyHtml = `
+          <div class="note-file-list">
+            ${shown.map((f) => {
+              const badge = f.isDir ? "DIR" : (f.ext ? f.ext.slice(0, 4).toUpperCase() : "FILE");
+              return `
+                <div class="note-file-row">
+                  <span class="note-file-ext">${escapeHtml(badge)}</span>
+                  <span class="note-file-name" title="${escapeHtml(f.path)}">${escapeHtml(f.name)}</span>
+                </div>
+              `;
+            }).join("")}
+            ${extra > 0 ? `<div class="note-sub note-file-sub">另有 ${extra} 项…</div>` : ""}
+          </div>
+        `;
+      }
     } else if (category === "color") {
       bodyHtml = `
         <div class="note-swatch-row">
@@ -275,21 +372,22 @@ window.StickyShared = (function () {
     if (!item || !item.id) {
       throw new Error("无效的剪切板记录");
     }
+    const isRich = item.kind === "image" || isFilesItem(item);
     const fallbackText = item.text || item.preview || "";
 
-    // 图片记录或有正文的记录：优先按 ID 写入系统剪贴板（带瞬时占锁重试，避免 Windows OpenClipboard 竞态）
-    if (item.kind === "image" || item.text) {
+    // 统一优先通过宿主 clipboardHistory.copy 还原文本、图片与 CF_HDROP 文件列表
+    if (isRich || item.text) {
       try {
         await invokeWithRetry("clipboardHistory.copy", { id: item.id }, 3, 45);
         return true;
       } catch (err) {
-        if (item.kind === "image" || !fallbackText) {
+        if (isRich || !fallbackText) {
           throw err;
         }
       }
     }
 
-    // 非图片记录回退到纯文本写入（同样带占锁重试）
+    // 仅文本类记录允许回退到纯文本写入
     if (fallbackText) {
       await invokeWithRetry("clipboard.write", { text: fallbackText }, 3, 45);
       return true;
@@ -309,24 +407,14 @@ window.StickyShared = (function () {
     const pasteWhileOpen = keepOpen && Boolean(opts.pasteWhileOpen);
     // 独立 WebView2 窗口关闭后 Windows 归还焦点需要约 240ms；保窗粘贴由宿主切回外部前景窗口，约 100ms 即可
     const delayMs = keepOpen ? 100 : (isStandalone ? 240 : 180);
+    const isRich = item.kind === "image" || isFilesItem(item);
     const fallbackText = item.text || item.preview || "";
 
-    if (item.kind === "image") {
-      try {
-        const imgRes = await invokeWithRetry("clipboardHistory.getImage", { id: item.id, full: true }, 2, 40);
-        if (imgRes && imgRes.dataUrl) {
-          const res = await invokeWithRetry(
-            "window.hideAndPaste",
-            { dataUrl: imgRes.dataUrl, keepOpen, pasteWhileOpen, delayMs },
-            3,
-            45
-          );
-          return res || { ok: true, pasted: !keepOpen };
-        }
-      } catch (_) {}
+    // 图片与文件列表直接走宿主 clipboardHistory.paste（原生还原 CF_HDROP / DIB+PNG，零 base64 往返开销）
+    if (isRich) {
       const res = await invokeWithRetry(
         "clipboardHistory.paste",
-        { id: item.id, keepOpen, pasteWhileOpen },
+        { id: item.id, keepOpen, pasteWhileOpen, delayMs },
         3,
         45
       );
@@ -347,7 +435,7 @@ window.StickyShared = (function () {
 
     const res = await invokeWithRetry(
       "clipboardHistory.paste",
-      { id: item.id, keepOpen, pasteWhileOpen },
+      { id: item.id, keepOpen, pasteWhileOpen, delayMs },
       3,
       45
     );
@@ -523,6 +611,9 @@ window.StickyShared = (function () {
     EDGE_META,
     TYPE_META,
     escapeHtml,
+    isFilesItem,
+    hasPreviewImage,
+    getSearchableText,
     classifyItem,
     resolveColor,
     buildEdgeWindowSpec,

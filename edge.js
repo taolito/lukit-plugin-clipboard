@@ -39,7 +39,7 @@
           if (Shared.resolveColor(item, state.settings) !== state.colorFilter) return false;
         }
         if (q) {
-          const hay = `${item.text || ""} ${item.preview || ""}`.toLowerCase();
+          const hay = Shared.getSearchableText(item);
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -87,7 +87,7 @@
 
   async function lazyLoadImages(filtered) {
     for (const item of filtered) {
-      if (item.kind !== "image" || state.imageCache.has(item.id)) continue;
+      if (!Shared.hasPreviewImage(item) || state.imageCache.has(item.id)) continue;
       try {
         const res = await SDK.invoke("clipboardHistory.getImage", { id: item.id, full: false });
         if (res && res.dataUrl) {
