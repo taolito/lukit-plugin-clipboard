@@ -1,15 +1,15 @@
 {
   "id": "clipboard",
   "name": "剪切板",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "融合多彩实体便签质感与 Fluent 2 柔雾美学的剪切板历史插件，支持主搜索栏直连检索、四边独立抽屉与钉住保窗直接粘贴。",
   "author": "taolito",
   "entry": "index.html",
   "icon": "icon.svg",
   "screenshots": [
-    "docs/preview-main.png",
-    "docs/preview-edge.png",
-    "docs/preview-settings.png"
+    "docs/preview-main.webp",
+    "docs/preview-edge.webp",
+    "docs/preview-settings.webp"
   ],
   "highlights": [
     "多彩实体便签质感：6 色柔和纸色、顶部胶带条与右下角折角，自动识别文本 / 代码 / 链接 / 色值 / 图片 / 文件",

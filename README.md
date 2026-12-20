@@ -8,7 +8,7 @@
 
 | 主界面多彩便签墙 | 四边独立抽屉与保窗粘贴 | 内嵌设置与深浅主题自适应 |
 | :---: | :---: | :---: |
-| ![主界面多彩便签墙](./docs/preview-main.png) | ![四边独立抽屉](./docs/preview-edge.png) | ![内嵌设置与双主题](./docs/preview-settings.png) |
+| ![主界面多彩便签墙](./docs/preview-main.webp) | ![四边独立抽屉](./docs/preview-edge.webp) | ![内嵌设置与双主题](./docs/preview-settings.webp) |
 
 ## 核心特性
 
