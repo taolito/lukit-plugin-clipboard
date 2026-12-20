@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="boardBg" x1="16" y1="14" x2="112" y2="118" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#364152"/>
+      <stop offset="100%" stop-color="#1E2530"/>
+    </linearGradient>
+    <linearGradient id="clipMetal" x1="42" y1="8" x2="86" y2="26" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9BE2FF"/>
+      <stop offset="100%" stop-color="#38A8F5"/>
+    </linearGradient>
+    <linearGradient id="noteYellow" x1="22" y1="30" x2="80" y2="96" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFE07D"/>
+      <stop offset="100%" stop-color="#F2BF3C"/>
+    </linearGradient>
+    <linearGradient id="noteMint" x1="46" y1="36" x2="106" y2="100" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7EE8BD"/>
+      <stop offset="100%" stop-color="#3AC08A"/>
+    </linearGradient>
+    <linearGradient id="noteBlue" x1="36" y1="44" x2="104" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7CD4FF"/>
+      <stop offset="100%" stop-color="#2D9CE8"/>
+    </linearGradient>
+    <filter id="softShadow" x="0" y="0" width="128" height="128" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="4" stdDeviation="4" flood-color="#090D14" flood-opacity="0.32"/>
+    </filter>
+  </defs>
+
+  <!-- Fluent 2 Clipboard Backing Plate -->
+  <rect x="16" y="16" width="96" height="100" rx="22" fill="url(#boardBg)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2"/>
+
+  <!-- Top Metallic Clipboard Clip -->
+  <rect x="42" y="8" width="44" height="18" rx="9" fill="url(#clipMetal)"/>
+  <circle cx="64" cy="17" r="3.5" fill="#1E2530" fill-opacity="0.72"/>
+
+  <!-- Back Sticky Note: Lemon Yellow -->
+  <g transform="rotate(-6 52 64)" filter="url(#softShadow)">
+    <rect x="24" y="34" width="54" height="58" rx="11" fill="url(#noteYellow)"/>
+    <path d="M24 44C24 38.477 28.477 34 34 34H68C73.523 34 78 38.477 78 44V46H24V44Z" fill="#D99F1A"/>
+  </g>
+
+  <!-- Middle Sticky Note: Mint Green -->
+  <g transform="rotate(6 78 68)" filter="url(#softShadow)">
+    <rect x="50" y="36" width="54" height="58" rx="11" fill="url(#noteMint)"/>
+    <path d="M50 46C50 40.477 54.477 36 60 36H94C99.523 36 104 40.477 104 46V48H50V46Z" fill="#239667"/>
+  </g>
+
+  <!-- Front Sticky Note: Sky Blue with Peeled Corner Fold -->
+  <g filter="url(#softShadow)">
+    <path d="M36 55C36 48.373 41.373 43 48 43H88C94.627 43 100 48.373 100 55V92L82 110H48C41.373 110 36 104.627 36 98V55Z" fill="url(#noteBlue)"/>
+    <!-- Top Adhesive Strip -->
+    <path d="M36 55C36 48.373 41.373 43 48 43H88C94.627 43 100 48.373 100 55V57H36V55Z" fill="#1B7CC2"/>
+    <!-- Peeled Corner Fold -->
+    <path d="M82 110L100 92H88C84.686 92 82 94.686 82 98V110Z" fill="#BFEAFF" fill-opacity="0.88"/>
+    <!-- Content Lines -->
+    <rect x="48" y="67" width="38" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.95"/>
+    <rect x="48" y="79" width="28" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.82"/>
+    <rect x="48" y="91" width="20" height="6" rx="3" fill="#FFFFFF" fill-opacity="0.65"/>
+  </g>
+</svg>
