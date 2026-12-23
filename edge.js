@@ -17,7 +17,6 @@
     edgeShortcut: "",
     query: "",
     typeFilter: "all",
-    selectedIndex: 0,
     drawerPinned: false,
     clearConfirm: false,
     imageCache: new Map(),
@@ -131,7 +130,7 @@
     const end = Math.min(state.filtered.length, start + PAGE_SIZE);
     const parts = [];
     for (let i = start; i < end; i++) {
-      parts.push(Shared.renderNoteCard(state.filtered[i], i, state.selectedIndex, state.imageCache));
+      parts.push(Shared.renderNoteCard(state.filtered[i], i, state.imageCache));
     }
     state.renderedCount = end;
 
@@ -148,32 +147,9 @@
     imgLoader.observeNew();
   }
 
-  function updateSelectionDom(prevIdx, nextIdx) {
-    if (prevIdx >= 0) {
-      const prevEl = listEl.querySelector(`.note-card[data-idx="${prevIdx}"]`);
-      if (prevEl) prevEl.classList.remove("is-selected");
-    }
-    if (nextIdx >= 0) {
-      while (state.renderedCount <= nextIdx && state.renderedCount < state.filtered.length) {
-        appendNextBatch();
-      }
-      const nextEl = listEl.querySelector(`.note-card[data-idx="${nextIdx}"]`);
-      if (nextEl) {
-        nextEl.classList.add("is-selected");
-        nextEl.scrollIntoView({ block: "nearest", inline: "nearest" });
-      }
-    }
-  }
-
   function renderNotes(force = false) {
     const filtered = computeFilteredItems();
     state.filtered = filtered;
-    if (filtered.length === 0) {
-      state.selectedIndex = 0;
-    } else if (state.selectedIndex >= filtered.length) {
-      state.selectedIndex = Math.max(0, filtered.length - 1);
-    }
-
     const sig = Shared.computeListSignature(filtered, `${state.typeFilter}:${state.query}`);
     if (!force && sig === state.lastRenderSig) return;
     state.lastRenderSig = sig;
@@ -195,7 +171,7 @@
     const firstEnd = Math.min(filtered.length, PAGE_SIZE);
     const parts = [];
     for (let i = 0; i < firstEnd; i++) {
-      parts.push(Shared.renderNoteCard(filtered[i], i, state.selectedIndex, state.imageCache));
+      parts.push(Shared.renderNoteCard(filtered[i], i, state.imageCache));
     }
     state.renderedCount = firstEnd;
     if (firstEnd < filtered.length) {
@@ -324,7 +300,6 @@
   // Event Bindings
   $("edgeSearchInput").addEventListener("input", (e) => {
     state.query = e.target.value || "";
-    state.selectedIndex = 0;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => renderNotes(false), 45);
   });
@@ -333,7 +308,6 @@
     const dot = e.target.closest(".color-dot");
     if (!dot) return;
     state.typeFilter = dot.dataset.type;
-    state.selectedIndex = 0;
     renderTypeColorDots();
     renderNotes(true);
   });
@@ -424,24 +398,6 @@
       return;
     }
 
-    const isHoriz = Shared.EDGE_META[state.settings.edgeDirection]?.horizontal;
-    const prevKey = isHoriz ? "ArrowLeft" : "ArrowUp";
-    const nextKey = isHoriz ? "ArrowRight" : "ArrowDown";
-    const prev = state.selectedIndex;
-
-    if (e.key === nextKey) {
-      e.preventDefault();
-      state.selectedIndex = prev < 0 ? 0 : Math.min(filtered.length - 1, prev + 1);
-      updateSelectionDom(prev, state.selectedIndex);
-    } else if (e.key === prevKey) {
-      e.preventDefault();
-      state.selectedIndex = prev < 0 ? filtered.length - 1 : Math.max(0, prev - 1);
-      updateSelectionDom(prev, state.selectedIndex);
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const target = state.selectedIndex >= 0 ? filtered[state.selectedIndex] : filtered[0];
-      if (target) handleCopyNote(target);
-    }
   });
 
   // Host SDK Events
@@ -457,10 +413,8 @@
     }
     if (lifeState === "hidden") {
       orderCtrl.reset();
-      state.selectedIndex = 0;
     } else if (lifeState === "shown") {
       orderCtrl.reset();
-      state.selectedIndex = 0;
       refreshAll(true).then(() => ensureProperEdgeBounds(state.settings.edgeDirection));
     }
   });

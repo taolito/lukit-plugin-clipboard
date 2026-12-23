@@ -20,7 +20,6 @@
     edgeShortcut: "",
     query: "",
     typeFilter: "all",
-    selectedIndex: 0,
     subView: "notes",
     openedSettingsFromEdge: false,
     mainPinned: false,
@@ -137,7 +136,7 @@
     const end = Math.min(state.filtered.length, start + PAGE_SIZE);
     const parts = [];
     for (let i = start; i < end; i++) {
-      parts.push(Shared.renderNoteCard(state.filtered[i], i, state.selectedIndex, state.imageCache));
+      parts.push(Shared.renderNoteCard(state.filtered[i], i, state.imageCache));
     }
     state.renderedCount = end;
 
@@ -154,32 +153,9 @@
     imgLoader.observeNew();
   }
 
-  function updateSelectionDom(prevIdx, nextIdx) {
-    if (prevIdx >= 0) {
-      const prevEl = gridEl.querySelector(`.note-card[data-idx="${prevIdx}"]`);
-      if (prevEl) prevEl.classList.remove("is-selected");
-    }
-    if (nextIdx >= 0) {
-      while (state.renderedCount <= nextIdx && state.renderedCount < state.filtered.length) {
-        appendNextBatch();
-      }
-      const nextEl = gridEl.querySelector(`.note-card[data-idx="${nextIdx}"]`);
-      if (nextEl) {
-        nextEl.classList.add("is-selected");
-        nextEl.scrollIntoView({ block: "nearest" });
-      }
-    }
-  }
-
   function renderNotes(force = false) {
     const filtered = computeFilteredItems();
     state.filtered = filtered;
-    if (filtered.length === 0) {
-      state.selectedIndex = 0;
-    } else if (state.selectedIndex >= filtered.length) {
-      state.selectedIndex = Math.max(0, filtered.length - 1);
-    }
-
     $("countLabel").textContent = `共 ${filtered.length} 张便签`;
 
     const sig = Shared.computeListSignature(filtered, `${state.typeFilter}:${state.query}`);
@@ -204,7 +180,7 @@
     const firstEnd = Math.min(filtered.length, PAGE_SIZE);
     const parts = [];
     for (let i = 0; i < firstEnd; i++) {
-      parts.push(Shared.renderNoteCard(filtered[i], i, state.selectedIndex, state.imageCache));
+      parts.push(Shared.renderNoteCard(filtered[i], i, state.imageCache));
     }
     state.renderedCount = firstEnd;
     if (firstEnd < filtered.length) {
@@ -395,7 +371,6 @@
     const btn = e.target.closest(".filter-pill");
     if (!btn) return;
     state.typeFilter = btn.dataset.type;
-    state.selectedIndex = 0;
     renderFilters();
     renderNotes(true);
   });
@@ -608,29 +583,6 @@
       return;
     }
 
-    const cols = 3;
-    const prev = state.selectedIndex;
-    if (e.key === "ArrowRight") {
-      e.preventDefault();
-      state.selectedIndex = prev < 0 ? 0 : Math.min(filtered.length - 1, prev + 1);
-      updateSelectionDom(prev, state.selectedIndex);
-    } else if (e.key === "ArrowLeft") {
-      e.preventDefault();
-      state.selectedIndex = prev < 0 ? filtered.length - 1 : Math.max(0, prev - 1);
-      updateSelectionDom(prev, state.selectedIndex);
-    } else if (e.key === "ArrowDown") {
-      e.preventDefault();
-      state.selectedIndex = prev < 0 ? 0 : Math.min(filtered.length - 1, prev + cols);
-      updateSelectionDom(prev, state.selectedIndex);
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      state.selectedIndex = prev < 0 ? filtered.length - 1 : Math.max(0, prev - cols);
-      updateSelectionDom(prev, state.selectedIndex);
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      const target = state.selectedIndex >= 0 ? filtered[state.selectedIndex] : filtered[0];
-      if (target) handleCopyNote(target);
-    }
   });
 
   // Host SDK Events
@@ -644,7 +596,6 @@
     if (state.query && state.subView === "settings") {
       switchSubView("notes", false);
     }
-    state.selectedIndex = 0;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => renderNotes(false), 45);
   });
@@ -654,7 +605,6 @@
       switchSubView("settings", Boolean(params && params.from === "edge"));
     } else {
       orderCtrl.reset();
-      state.selectedIndex = 0;
       switchSubView("notes", false);
       refreshHistory(true);
     }
@@ -667,10 +617,8 @@
     }
     if (lifeState === "hidden") {
       orderCtrl.reset();
-      state.selectedIndex = 0;
     } else if (lifeState === "shown") {
       orderCtrl.reset();
-      state.selectedIndex = 0;
       refreshHistory(true);
     }
   });

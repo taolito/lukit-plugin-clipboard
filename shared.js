@@ -244,6 +244,7 @@ window.StickyShared = (function () {
       anchor: dir,
       margin: 12,
       transparent: true,
+      shadow: false,
       alwaysOnTop: true,
       hideOnBlur: !pinned,
       hideMainWindow: true,
@@ -339,10 +340,9 @@ window.StickyShared = (function () {
     return parts.join("+");
   }
 
-  function renderNoteCard(item, idx, selectedIndex, imageCache) {
+  function renderNoteCard(item, idx, imageCache) {
     const type = classifyItem(item);
     const Icons = window.StickyIcons;
-    const isSel = selectedIndex >= 0 && idx === selectedIndex;
 
     let typeIcon = Icons.text(12);
     if (type === "code") typeIcon = Icons.code(12);
@@ -453,14 +453,14 @@ window.StickyShared = (function () {
     }
 
     return `
-      <div class="note-card ${isSel ? "is-selected" : ""} ${item.pinned ? "is-pinned" : ""}"
+      <div class="note-card ${item.pinned ? "is-pinned" : ""}"
            data-note-type="${type}" data-id="${escapeHtml(item.id)}" data-idx="${idx}">
         <div class="note-head">
           <span class="note-badge">${typeIcon}<span>${escapeHtml(labelText)}</span></span>
           <div class="note-actions">
             <button class="note-mini-btn" data-act="paste" title="直接输入到光标处">${Icons.pasteInput(13)}</button>
-            <button class="note-mini-btn ${item.pinned ? "is-pinned" : ""}" data-act="pin" title="${item.pinned ? "取消置顶" : "置顶便签"}">${Icons.pin(item.pinned, 13)}</button>
             <button class="note-mini-btn" data-act="delete" title="删除">${Icons.trash(13)}</button>
+            <button class="note-mini-btn ${item.pinned ? "is-pinned" : ""}" data-act="pin" title="${item.pinned ? "取消置顶" : "置顶便签"}">${Icons.pin(item.pinned, 13)}</button>
           </div>
         </div>
         <div class="note-body">${bodyHtml}</div>

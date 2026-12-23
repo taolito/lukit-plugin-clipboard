@@ -17,6 +17,10 @@ html:not([data-resolved-theme]) {
   --accent: #68C6F8;
   --accent-soft: rgba(104, 198, 248, 0.14);
   --accent-on: #0B1220;
+  --hover-border: rgba(255, 255, 255, 0.24);
+  --hover-overlay: rgba(255, 255, 255, 0.05);
+  --hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 4px 12px rgba(0, 0, 0, 0.24);
+  --shadow-window: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --danger: #F87171;
   --danger-soft: rgba(239, 68, 68, 0.16);
   --text-primary: rgba(255, 255, 255, 0.94);
@@ -79,6 +83,10 @@ html[data-resolved-theme="light"] {
   --accent: #0B66C3;
   --accent-soft: rgba(11, 102, 195, 0.10);
   --accent-on: #FFFFFF;
+  --hover-border: rgba(15, 23, 42, 0.20);
+  --hover-overlay: rgba(255, 255, 255, 0.30);
+  --hover-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 4px 12px rgba(15, 23, 42, 0.09);
+  --shadow-window: inset 0 1px 0 rgba(255, 255, 255, 0.72);
   --danger: #DC2626;
   --danger-soft: rgba(220, 38, 38, 0.12);
   --text-primary: rgba(15, 23, 42, 0.92);
@@ -152,10 +160,10 @@ body.mode-main {
   background: transparent;
 }
 
-/* Fill edge window edge-to-edge so WebView2 never bleeds white corners */
+/* Host disables native DWM shadow for transparent windows, enabling clean rounded corners */
 html:has(body.mode-edge),
 body.mode-edge {
-  background: var(--window-bg);
+  background: transparent;
 }
 
 .app-shell {
@@ -169,8 +177,8 @@ body.mode-edge {
 body.mode-edge .app-shell {
   background: var(--window-bg);
   border: 1px solid var(--stroke-window);
-  border-radius: 0;
-  box-shadow: none;
+  border-radius: 16px;
+  box-shadow: var(--shadow-window);
 }
 
 /* Toolbars */
@@ -438,13 +446,13 @@ body.mode-edge .app-shell {
   pointer-events: none;
 }
 
+/* Fluent 2 Hover: subtle surface sheen + soft elevation */
 .note-card:hover {
-  border-color: var(--note-top);
+  border-color: var(--hover-border);
+  background-image: linear-gradient(var(--hover-overlay), var(--hover-overlay));
+  box-shadow: var(--hover-shadow);
 }
-.note-card.is-selected {
-  border-color: var(--note-top);
-  box-shadow: 0 0 0 1.5px var(--note-top);
-}
+
 
 /* Dynamic Type Color Mappings */
 .note-card[data-note-type="text"]  { --note-bg: var(--type-text-bg);  --note-top: var(--type-text-top);  --note-border: var(--type-text-border);  --note-fold: var(--type-text-fold);  --note-text: var(--type-text-text);  --note-sub: var(--type-text-sub); }
@@ -481,12 +489,7 @@ body.mode-edge .app-shell {
   display: flex;
   align-items: center;
   gap: 2px;
-  opacity: 0;
-  transition: opacity 0.1s ease;
   flex-shrink: 0;
-}
-.note-card:hover .note-actions {
-  opacity: 1;
 }
 
 .note-mini-btn {
@@ -501,13 +504,21 @@ body.mode-edge .app-shell {
   justify-content: center;
   cursor: pointer;
   padding: 0;
-  transition: background-color 0.1s ease, color 0.1s ease;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.1s ease, background-color 0.1s ease, color 0.1s ease;
+}
+.note-card:hover .note-mini-btn {
+  opacity: 1;
+  pointer-events: auto;
 }
 .note-mini-btn:hover {
   background: rgba(128, 128, 128, 0.22);
   color: var(--note-text);
 }
-.note-mini-btn.is-pinned {
+.note-card.is-pinned .note-mini-btn.is-pinned {
+  opacity: 1;
+  pointer-events: auto;
   color: var(--note-top);
 }
 
