@@ -1,25 +1,25 @@
-/* Shared Sticky Notes Classification, Layout Geometry, Settings & Renderer */
+/* Shared Sticky Notes Classification, Type Color Engine, Layout Geometry, Settings & Renderer */
 window.StickyShared = (function () {
   const FEATURE_CODE = "clipboard-notes";
   const EDGE_PAGE_ID = "edge";
   const EDGE_WINDOW_LABEL = EDGE_PAGE_ID;
 
-  const COLORS = [
-    { id: "yellow", label: "柠黄", dot: "#E6BF4A" },
-    { id: "pink", label: "樱粉", dot: "#EA85A3" },
-    { id: "mint", label: "薄荷", dot: "#5AD3A2" },
-    { id: "blue", label: "晴蓝", dot: "#68C6F8" },
-    { id: "lavender", label: "薰衣草", dot: "#B89EF8" },
-    { id: "peach", label: "暖杏", dot: "#F2A66B" },
-  ];
+  const NOTE_TYPES = ["text", "code", "link", "color", "image", "file"];
+
+  const DEFAULT_TYPE_COLORS = {
+    text: "#E6BF4A",
+    code: "#5AD3A2",
+    link: "#68C6F8",
+    color: "#B89EF8",
+    image: "#EA85A3",
+    file: "#F2A66B",
+  };
 
   const DEFAULT_SETTINGS = {
     closeOnCopy: true,
-    pasteOnCopy: true,
     edgeDirection: "right",
     clearIncludePinned: false,
-    autoColor: true,
-    colorMap: {},
+    typeColors: { ...DEFAULT_TYPE_COLORS },
   };
 
   const EDGE_META = {
@@ -30,52 +30,184 @@ window.StickyShared = (function () {
   };
 
   const TYPE_META = {
-    all: { label: "全部", defaultColor: "yellow" },
-    pin: { label: "已置顶", defaultColor: "pink" },
-    text: { label: "文本", defaultColor: "yellow" },
-    code: { label: "代码", defaultColor: "mint" },
-    link: { label: "链接", defaultColor: "blue" },
-    color: { label: "色值", defaultColor: "lavender" },
-    image: { label: "图片", defaultColor: "lavender" },
-    file: { label: "文件", defaultColor: "peach" },
+    all: { label: "全部" },
+    pin: { label: "已置顶" },
+    text: { label: "文本" },
+    code: { label: "代码" },
+    link: { label: "链接" },
+    color: { label: "色值" },
+    image: { label: "图片" },
+    file: { label: "文件" },
   };
+
+  const HEX_RE = /^#[0-9a-fA-F]{6}$/;
+
+  function normalizeHex(hex, fallback) {
+    if (typeof hex === "string" && HEX_RE.test(hex.trim())) {
+      return hex.trim().toUpperCase();
+    }
+    return fallback;
+  }
+
+  function hexToRgb(hex) {
+    const clean = hex.replace("#", "");
+    return [
+      parseInt(clean.slice(0, 2), 16),
+      parseInt(clean.slice(2, 4), 16),
+      parseInt(clean.slice(4, 6), 16),
+    ];
+  }
+
+  function mixRgb(a, b, ratio) {
+    return [
+      Math.round(a[0] * (1 - ratio) + b[0] * ratio),
+      Math.round(a[1] * (1 - ratio) + b[1] * ratio),
+      Math.round(a[2] * (1 - ratio) + b[2] * ratio),
+    ];
+  }
+
+  function rgbToHex(rgb) {
+    return "#" + rgb.map((n) => Math.max(0, Math.min(255, n)).toString(16).padStart(2, "0")).join("").toUpperCase();
+  }
+
+  function applyTypeColorVars(typeColors, resolvedTheme) {
+    const isLight = resolvedTheme === "light";
+    const rootStyle = document.documentElement && document.documentElement.style;
+    if (!rootStyle) return;
+    const baseSurface = isLight ? [255, 255, 255] : [32, 33, 38];
+    const baseText = isLight ? [26, 28, 34] : [250, 250, 252];
+
+    for (const t of NOTE_TYPES) {
+      const hex = normalizeHex(typeColors && typeColors[t], DEFAULT_TYPE_COLORS[t]);
+      const rgb = hexToRgb(hex);
+      const bg = rgbToHex(mixRgb(baseSurface, rgb, isLight ? 0.16 : 0.15));
+      const textRgb = mixRgb(baseText, rgb, isLight ? 0.24 : 0.14);
+      const textHex = rgbToHex(textRgb);
+      const borderAlpha = isLight ? 0.22 : 0.26;
+      const foldAlpha = isLight ? 0.28 : 0.24;
+
+      rootStyle.setProperty(`--type-${t}-bg`, bg);
+      rootStyle.setProperty(`--type-${t}-top`, hex);
+      rootStyle.setProperty(`--type-${t}-border`, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${borderAlpha})`);
+      rootStyle.setProperty(`--type-${t}-fold`, `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${foldAlpha})`);
+      rootStyle.setProperty(`--type-${t}-text`, textHex);
+      rootStyle.setProperty(`--type-${t}-sub`, `rgba(${textRgb[0]}, ${textRgb[1]}, ${textRgb[2]}, 0.64)`);
+    }
+  }
 
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   const IMAGE_EXTS = new Set([
-    "jpg", "jpeg", "png", "webp", "gif", "bmp", "svg", "ico", "avif", "tif", "tiff", "heic", "heif", "jfif"
+    "jpg", "jpeg", "png", "webp", "gif", "bmp", "svg", "ico", "avif", "heic", "heif", "tif", "tiff", "jfif",
   ]);
+
+  function isImageFileEntry(f) {
+    if (!f || f.isDir) return false;
+    const ext = String(f.ext || "").replace(/^\./, "").toLowerCase();
+    if (ext && IMAGE_EXTS.has(ext)) return true;
+    const name = String(f.name || f.path || "");
+    const m = name.match(/\.([a-z0-9]+)$/i);
+    return Boolean(m && IMAGE_EXTS.has(m[1].toLowerCase()));
+  }
 
   function isFilesItem(item) {
     return Boolean(item && (item.kind === "files" || (Array.isArray(item.files) && item.files.length > 0)));
   }
 
-  function isImageFileEntry(entry) {
-    if (!entry || entry.isDir) return false;
-    const ext = String(entry.ext || "").replace(/^\./, "").toLowerCase();
-    if (ext && IMAGE_EXTS.has(ext)) return true;
-    const name = String(entry.name || entry.path || "");
-    const m = name.match(/\.([a-zA-Z0-9]{2,5})$/);
-    return Boolean(m && IMAGE_EXTS.has(m[1].toLowerCase()));
-  }
-
   function isImageFilesItem(item) {
-    if (!isFilesItem(item) || !Array.isArray(item.files) || !item.files.length) return false;
-    return item.files.every(isImageFileEntry);
+    if (!isFilesItem(item)) return false;
+    const files = Array.isArray(item.files) ? item.files : [];
+    return files.length > 0 && files.every((f) => isImageFileEntry(f));
   }
 
   function hasPreviewImage(item) {
-    return Boolean(item && (item.kind === "image" || isImageFilesItem(item) || item.thumbFile || item.imageFile));
+    if (!item) return false;
+    if (item.kind === "image") return true;
+    if (isImageFilesItem(item)) return true;
+    return false;
+  }
+
+  // Per-item classification & searchable-text caches to avoid repeated regex work
+  const classifyCache = new Map();
+  const searchTextCache = new Map();
+
+  function cacheKeyFor(item) {
+    return `${item.id}:${item.updatedAt || 0}:${item.kind || ""}`;
+  }
+
+  function classifyItem(item) {
+    if (!item) return "text";
+    const key = cacheKeyFor(item);
+    const cached = classifyCache.get(key);
+    if (cached) return cached;
+
+    let result = "text";
+    if (item.kind === "image") {
+      result = "image";
+    } else if (isFilesItem(item)) {
+      result = isImageFilesItem(item) ? "image" : "file";
+    } else {
+      const raw = (item.text || item.preview || "").trim();
+      if (/^(#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})|rgba?\([^)]+\)|hsla?\([^)]+\))$/.test(raw)) {
+        result = "color";
+      } else if (/^https?:\/\/\S+$/i.test(raw)) {
+        result = "link";
+      } else if (
+        /^([A-Za-z]:\\|\\\\|\/(Users|home|etc|var|opt|tmp|Applications)\/)/.test(raw) &&
+        !raw.includes("\n") &&
+        raw.length < 260
+      ) {
+        result = "file";
+      } else if (
+        (raw.startsWith("{") && raw.endsWith("}")) ||
+        (raw.startsWith("[") && raw.endsWith("]")) ||
+        /\b(const|let|var|function|async|await|import|export|return|class|interface|struct|fn|pub|def|SELECT|INSERT|UPDATE|DELETE|CREATE)\b/.test(raw) ||
+        /[;{}()=>]{2,}/.test(raw) ||
+        (raw.includes("\n") && /^\s{2,}/m.test(raw))
+      ) {
+        result = "code";
+      }
+    }
+
+    if (classifyCache.size > 400) classifyCache.clear();
+    classifyCache.set(key, result);
+    return result;
+  }
+
+  function getSearchableText(item) {
+    if (!item) return "";
+    const key = cacheKeyFor(item);
+    const cached = searchTextCache.get(key);
+    if (cached !== undefined) return cached;
+
+    let text;
+    if (isFilesItem(item)) {
+      const files = Array.isArray(item.files) ? item.files : [];
+      const parts = [item.preview || "", item.text || ""];
+      for (const f of files) {
+        if (f && f.name) parts.push(f.name);
+        if (f && f.path) parts.push(f.path);
+        if (f && f.ext) parts.push(f.ext);
+      }
+      text = parts.join(" ").toLowerCase();
+    } else {
+      text = String(item.text || item.preview || "").toLowerCase();
+    }
+
+    if (searchTextCache.size > 400) searchTextCache.clear();
+    searchTextCache.set(key, text);
+    return text;
   }
 
   function formatFileSize(bytes) {
-    const n = Number(bytes);
+    const n = Number(bytes || 0);
     if (!Number.isFinite(n) || n <= 0) return "";
     if (n < 1024) return `${n} B`;
     if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`;
@@ -83,61 +215,17 @@ window.StickyShared = (function () {
     return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
   }
 
-  function getParentDir(path) {
-    if (!path) return "";
-    const norm = String(path).replace(/[\\/]+$/, "");
-    const idx = Math.max(norm.lastIndexOf("\\"), norm.lastIndexOf("/"));
-    return idx > 0 ? norm.slice(0, idx) : "";
-  }
-
-  function getSearchableText(item) {
-    if (!item) return "";
-    const parts = [item.text || "", item.preview || ""];
-    if (Array.isArray(item.files) && item.files.length) {
-      for (const f of item.files) {
-        if (f && f.name) parts.push(f.name);
-        if (f && f.path) parts.push(f.path);
-        if (f && f.ext) parts.push(f.ext);
-      }
-    }
-    return parts.join(" ").toLowerCase();
-  }
-
-  function classifyItem(item) {
-    if (item.kind === "image" || isImageFilesItem(item)) return "image";
-    if (isFilesItem(item)) return "file";
-    const text = (item.text || item.preview || "").trim();
-    if (/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(text) || /^rgba?\([^)]+\)$/i.test(text)) {
-      return "color";
-    }
-    if (/^https?:\/\/\S+$/i.test(text)) return "link";
-    if (/^([a-zA-Z]:\\|\/|~\/).+\.[a-zA-Z0-9]{1,8}$/.test(text)) return "file";
-    if (
-      (text.startsWith("{") && text.endsWith("}")) ||
-      (text.startsWith("[") && text.endsWith("]")) ||
-      /\b(fn |function |const |let |import |SELECT |cargo |npm |git |tauri::)\b/.test(text) ||
-      (text.includes("\n") && /[;{}()=>]/.test(text))
-    ) {
-      return "code";
-    }
-    return "text";
-  }
-
-  function resolveColor(item, settings) {
-    const key = item.contentHash || item.id;
-    if (settings.colorMap && settings.colorMap[key]) {
-      return settings.colorMap[key];
-    }
-    if (!settings.autoColor) return "yellow";
-    const category = classifyItem(item);
-    return (TYPE_META[category] && TYPE_META[category].defaultColor) || "yellow";
+  function getParentDir(fullPath) {
+    if (!fullPath) return "";
+    const trimmed = String(fullPath).replace(/[\\/]+$/, "");
+    const idx = Math.max(trimmed.lastIndexOf("\\"), trimmed.lastIndexOf("/"));
+    return idx > 0 ? trimmed.slice(0, idx) : "";
   }
 
   function formatRelativeTime(ts) {
     if (!ts) return "";
-    const ms = ts > 1e12 ? ts : ts * 1000;
-    const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-    if (diffSec < 60) return "刚刚";
+    const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+    if (diffSec < 45) return "刚刚";
     if (diffSec < 3600) return `${Math.floor(diffSec / 60)} 分钟前`;
     if (diffSec < 86400) return `${Math.floor(diffSec / 3600)} 小时前`;
     return `${Math.floor(diffSec / 86400)} 天前`;
@@ -170,18 +258,53 @@ window.StickyShared = (function () {
     return { ...base, width: 356, heightPercent: 86 };
   }
 
+  function computeEdgeLogicalBounds(direction) {
+    const dir = EDGE_META[direction] ? direction : "right";
+    const isHoriz = EDGE_META[dir].horizontal;
+    const scr = window.screen || {};
+    const availLeft = Number.isFinite(scr.availLeft) ? scr.availLeft : 0;
+    const availTop = Number.isFinite(scr.availTop) ? scr.availTop : 0;
+    const availW = Number.isFinite(scr.availWidth) && scr.availWidth > 320 ? scr.availWidth : 1920;
+    const availH = Number.isFinite(scr.availHeight) && scr.availHeight > 240 ? scr.availHeight : 1040;
+    const margin = 12;
+
+    if (isHoriz) {
+      const width = Math.max(320, Math.round(availW * 0.94));
+      const height = 268;
+      const x = Math.round(availLeft + (availW - width) / 2);
+      const y = dir === "top"
+        ? Math.round(availTop + margin)
+        : Math.round(availTop + availH - height - margin);
+      return { x, y, width, height };
+    }
+    const width = 356;
+    const height = Math.max(360, Math.round(availH * 0.86));
+    const x = dir === "left"
+      ? Math.round(availLeft + margin)
+      : Math.round(availLeft + availW - width - margin);
+    const y = Math.round(availTop + (availH - height) / 2);
+    return { x, y, width, height };
+  }
+
   async function loadSettings() {
     try {
       const raw = await window.LukitBridge.invoke("sync.read", {});
       if (raw && typeof raw === "object") {
+        const mergedColors = { ...DEFAULT_TYPE_COLORS };
+        if (raw.typeColors && typeof raw.typeColors === "object") {
+          for (const t of NOTE_TYPES) {
+            mergedColors[t] = normalizeHex(raw.typeColors[t], DEFAULT_TYPE_COLORS[t]);
+          }
+        }
         return {
-          ...DEFAULT_SETTINGS,
-          ...raw,
-          colorMap: raw.colorMap && typeof raw.colorMap === "object" ? raw.colorMap : {},
+          closeOnCopy: typeof raw.closeOnCopy === "boolean" ? raw.closeOnCopy : DEFAULT_SETTINGS.closeOnCopy,
+          edgeDirection: EDGE_META[raw.edgeDirection] ? raw.edgeDirection : DEFAULT_SETTINGS.edgeDirection,
+          clearIncludePinned: Boolean(raw.clearIncludePinned),
+          typeColors: mergedColors,
         };
       }
     } catch (_) {}
-    return { ...DEFAULT_SETTINGS, colorMap: {} };
+    return { ...DEFAULT_SETTINGS, typeColors: { ...DEFAULT_TYPE_COLORS } };
   }
 
   async function saveSettings(settings) {
@@ -207,31 +330,29 @@ window.StickyShared = (function () {
     if (e.altKey) parts.push("Alt");
     if (e.shiftKey) parts.push("Shift");
     if (e.metaKey) parts.push("Super");
-    const key = e.key;
-    if (["Control", "Alt", "Shift", "Meta"].includes(key)) return null;
-    const norm = key === " " ? "Space" : (key.length === 1 ? key.toUpperCase() : key);
-    parts.push(norm);
+    const ignore = new Set(["Control", "Alt", "Shift", "Meta"]);
+    if (ignore.has(e.key)) return null;
+    let key = e.key;
+    if (key === " ") key = "Space";
+    else if (key.length === 1) key = key.toUpperCase();
+    parts.push(key);
     return parts.join("+");
   }
 
-  function renderNoteCard(item, index, opts) {
-    const { settings, selectedIndex, openColorMenuId, imageCache } = opts;
-    const category = classifyItem(item);
-    const color = resolveColor(item, settings);
-    const isSelected = index === selectedIndex;
+  function renderNoteCard(item, idx, selectedIndex, imageCache) {
+    const type = classifyItem(item);
     const Icons = window.StickyIcons;
+    const isSel = selectedIndex >= 0 && idx === selectedIndex;
 
-    const iconHtml = item.pinned
-      ? Icons.pin(true, 12)
-      : category === "code" ? Icons.code(12)
-      : category === "link" ? Icons.link(12)
-      : category === "image" ? Icons.image(12)
-      : category === "file" ? Icons.file(12)
-      : category === "color" ? Icons.palette(12)
-      : Icons.text(12);
+    let typeIcon = Icons.text(12);
+    if (type === "code") typeIcon = Icons.code(12);
+    else if (type === "link") typeIcon = Icons.link(12);
+    else if (type === "image") typeIcon = Icons.image(12);
+    else if (type === "file") typeIcon = Icons.file(12);
+    else if (type === "color") typeIcon = Icons.color(12);
 
     const filesList = isFilesItem(item) && Array.isArray(item.files) ? item.files : [];
-    let labelText = TYPE_META[category] ? TYPE_META[category].label : "文本";
+    let labelText = TYPE_META[type] ? TYPE_META[type].label : "文本";
     if (item.kind === "image") {
       const sz = formatFileSize(item.sizeBytes);
       labelText = `${item.width || "?"} × ${item.height || "?"}${sz ? ` · ${sz}` : ""}`;
@@ -256,7 +377,7 @@ window.StickyShared = (function () {
       const dataUrl = cached && cached !== "__ERR__" ? cached : "";
       bodyHtml = `
         <div class="note-img-wrap" data-lazy-img="${escapeHtml(item.id)}">
-          ${dataUrl ? `<img src="${dataUrl}" alt="剪贴板图片" />` : `<span class="note-sub" style="font-size:11px;">${cached === "__ERR__" ? "暂无预览" : "加载缩略图..."}</span>`}
+          ${dataUrl ? `<img src="${dataUrl}" alt="剪贴板图片" decoding="async" />` : `<span class="note-sub" style="font-size:11px;">${cached === "__ERR__" ? "暂无预览" : "加载中..."}</span>`}
         </div>
       `;
     } else if (filesList.length > 0) {
@@ -272,7 +393,7 @@ window.StickyShared = (function () {
           <div class="note-img-file-wrap">
             <div class="note-img-wrap note-img-wrap-compact" data-lazy-img="${escapeHtml(item.id)}">
               ${hasValidImg
-                ? `<img src="${cached}" alt="${escapeHtml(f0.name)}" />`
+                ? `<img src="${cached}" alt="${escapeHtml(f0.name)}" decoding="async" />`
                 : `<span class="note-img-placeholder">${Icons.image(15)}<span>${escapeHtml(extBadge)}</span></span>`}
             </div>
             <div class="note-sub note-img-path" title="${escapeHtml(pathLabel)}">${escapeHtml(pathLabel)}</div>
@@ -305,327 +426,278 @@ window.StickyShared = (function () {
                 </div>
               `;
             }).join("")}
-            ${extra > 0 ? `<div class="note-sub note-file-sub">另有 ${extra} 项…</div>` : ""}
+            ${extra > 0 ? `<div class="note-sub note-file-sub">另有 ${extra} 项</div>` : ""}
           </div>
         `;
       }
-    } else if (category === "color") {
+    } else if (type === "color") {
       bodyHtml = `
-        <div class="note-swatch-row">
-          <div class="note-swatch" style="background:${escapeHtml(text)};"></div>
+        <div class="note-color-chip">
+          <div class="note-swatch" style="background:${escapeHtml(text.trim())};"></div>
           <div style="min-width:0;">
-            <div style="font-family:var(--font-mono);font-size:13px;font-weight:600;">${escapeHtml(text)}</div>
-            <div class="note-sub" style="font-size:11px;">点击复制色值</div>
+            <div class="note-color-hex">${escapeHtml(text.trim())}</div>
+            <div class="note-sub">点击复制色值</div>
           </div>
         </div>
       `;
-    } else if (category === "code") {
-      bodyHtml = `<pre class="note-code">${escapeHtml(text)}</pre>`;
-    } else if (category === "link") {
+    } else if (type === "code") {
+      bodyHtml = `<div class="note-code">${escapeHtml(text)}</div>`;
+    } else if (type === "link") {
       bodyHtml = `<div class="note-link">${escapeHtml(text)}</div>`;
+    } else if (type === "file") {
+      const parts = text.trim().split(/[\\/]/);
+      const name = parts[parts.length - 1] || text.trim();
+      bodyHtml = `<div class="note-text" style="font-weight:600;">${escapeHtml(name)}</div><div class="note-sub">${escapeHtml(text.trim())}</div>`;
     } else {
-      bodyHtml = `<p class="note-text">${escapeHtml(text)}</p>`;
+      bodyHtml = `<div class="note-text">${escapeHtml(text)}</div>`;
     }
 
-    const paletteHtml = openColorMenuId === item.id ? `
-      <div class="note-palette-bar" data-stop-prop="true">
-        ${COLORS.map((c) => `
-          <button class="color-dot ${color === c.id ? "is-active" : ""}"
-                  data-action="set-color" data-id="${escapeHtml(item.id)}" data-color="${c.id}"
-                  style="background:${c.dot};" title="${c.label}"></button>
-        `).join("")}
-      </div>
-    ` : "";
-
     return `
-      <div class="sticky-note note-${color} ${isSelected ? "is-selected" : ""}"
-           data-note-id="${escapeHtml(item.id)}" data-note-index="${index}">
-        <div class="note-inner">
-          <div class="note-head">
-            <div class="note-meta">
-              ${iconHtml}
-              <span class="note-sub note-meta-label">${escapeHtml(labelText)}</span>
-            </div>
-            <div class="note-actions">
-              <button class="note-action-btn" data-action="color-menu" data-id="${escapeHtml(item.id)}" title="更换便签纸颜色">${Icons.palette(13)}</button>
-              <button class="note-action-btn" data-action="pin" data-id="${escapeHtml(item.id)}" title="${item.pinned ? "取消置顶" : "置顶便签"}">${Icons.pin(Boolean(item.pinned), 13)}</button>
-              <button class="note-action-btn" data-action="delete" data-id="${escapeHtml(item.id)}" title="删除">${Icons.trash(13)}</button>
-            </div>
+      <div class="note-card ${isSel ? "is-selected" : ""} ${item.pinned ? "is-pinned" : ""}"
+           data-note-type="${type}" data-id="${escapeHtml(item.id)}" data-idx="${idx}">
+        <div class="note-head">
+          <span class="note-badge">${typeIcon}<span>${escapeHtml(labelText)}</span></span>
+          <div class="note-actions">
+            <button class="note-mini-btn" data-act="paste" title="直接输入到光标处">${Icons.pasteInput(13)}</button>
+            <button class="note-mini-btn ${item.pinned ? "is-pinned" : ""}" data-act="pin" title="${item.pinned ? "取消置顶" : "置顶便签"}">${Icons.pin(item.pinned, 13)}</button>
+            <button class="note-mini-btn" data-act="delete" title="删除">${Icons.trash(13)}</button>
           </div>
-          ${paletteHtml}
-          <div class="note-body">${bodyHtml}</div>
-          <div class="note-foot">
-            <span class="note-sub">${formatRelativeTime(item.updatedAt || item.createdAt)}</span>
-            <span class="note-sub note-kbd">${index < 9 ? `Ctrl+${index + 1}` : ""}</span>
-          </div>
+        </div>
+        <div class="note-body">${bodyHtml}</div>
+        <div class="note-foot">
+          <span>${formatRelativeTime(item.updatedAt)}</span>
+          ${idx < 9 ? `<span class="note-kbd">Ctrl+${idx + 1}</span>` : ""}
         </div>
       </div>
     `;
   }
 
-  let toastTimer = null;
-  function showToast(msg) {
-    const el = document.getElementById("toast");
-    const txt = document.getElementById("toastText");
-    if (!el || !txt) return;
-    txt.textContent = msg;
-    el.classList.add("is-show");
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("is-show"), 2200);
-  }
-
-
-  function sleep(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  }
-
-  async function invokeWithRetry(action, payload, attempts = 3, delayMs = 45) {
-    const SDK = window.LukitBridge;
-    let lastErr = null;
-    for (let i = 0; i < attempts; i++) {
-      try {
-        return await SDK.invoke(action, payload);
-      } catch (err) {
-        lastErr = err;
-        if (i < attempts - 1) {
-          await sleep(delayMs * (i + 1));
-        }
-      }
-    }
-    throw lastErr;
-  }
-
   async function copyItemToClipboard(item) {
-    if (!item || !item.id) {
-      throw new Error("无效的剪切板记录");
-    }
-    const isRich = item.kind === "image" || isFilesItem(item);
-    const fallbackText = item.text || item.preview || "";
-
-    // 统一优先通过宿主 clipboardHistory.copy 还原文本、图片与 CF_HDROP 文件列表
-    if (isRich || item.text) {
-      try {
-        await invokeWithRetry("clipboardHistory.copy", { id: item.id }, 3, 45);
-        return true;
-      } catch (err) {
-        if (isRich || !fallbackText) {
-          throw err;
-        }
-      }
-    }
-
-    // 仅文本类记录允许回退到纯文本写入
-    if (fallbackText) {
-      await invokeWithRetry("clipboard.write", { text: fallbackText }, 3, 45);
-      return true;
-    }
-
-    throw new Error("该条记录没有可复制的内容");
-  }
-
-
-  async function pasteItemToCursor(item, opts = {}) {
-    if (!item || !item.id) {
-      throw new Error("无效的剪切板记录");
-    }
     const SDK = window.LukitBridge;
-    const isStandalone = Boolean(SDK && SDK.isStandalone);
-    const keepOpen = Boolean(opts.keepOpen);
-    const pasteWhileOpen = keepOpen && Boolean(opts.pasteWhileOpen);
-    // 独立 WebView2 窗口关闭后 Windows 归还焦点需要约 240ms；保窗粘贴由宿主切回外部前景窗口，约 100ms 即可
-    const delayMs = keepOpen ? 100 : (isStandalone ? 240 : 180);
     const isRich = item.kind === "image" || isFilesItem(item);
-    const fallbackText = item.text || item.preview || "";
-
-    // 图片与文件列表直接走宿主 clipboardHistory.paste（原生还原 CF_HDROP / DIB+PNG，零 base64 往返开销）
-    if (isRich) {
-      const res = await invokeWithRetry(
-        "clipboardHistory.paste",
-        { id: item.id, keepOpen, pasteWhileOpen, delayMs },
-        3,
-        45
-      );
-      return res || { ok: true, pasted: !keepOpen };
+    try {
+      await SDK.invoke("clipboardHistory.copy", { id: item.id });
+      return true;
+    } catch (err) {
+      if (!isRich && (item.text || item.preview)) {
+        try {
+          await SDK.invoke("clipboard.write", { text: item.text || item.preview });
+          return true;
+        } catch (_) {}
+      }
+      throw err;
     }
-
-    if (fallbackText) {
-      try {
-        const res = await invokeWithRetry(
-          "window.hideAndPaste",
-          { text: fallbackText, keepOpen, pasteWhileOpen, delayMs },
-          3,
-          45
-        );
-        return res || { ok: true, pasted: !keepOpen };
-      } catch (_) {}
-    }
-
-    const res = await invokeWithRetry(
-      "clipboardHistory.paste",
-      { id: item.id, keepOpen, pasteWhileOpen, delayMs },
-      3,
-      45
-    );
-    return res || { ok: true, pasted: !keepOpen };
   }
-  function createPinnedOrderController() {
-    let frozenIds = null;
-    const selfCopiedIds = new Set();
-    const seenUpdatedAt = new Map();
 
-    function stamp(item) {
-      return String(item.updatedAt || item.createdAt || "");
-    }
-
-    function recordSnapshot(items) {
-      items.forEach((it) => seenUpdatedAt.set(it.id, stamp(it)));
-    }
-
-    function markSelfCopied(id, currentItems) {
-      if (!frozenIds) {
-        frozenIds = currentItems.map((it) => it.id);
-      }
-      selfCopiedIds.add(id);
-    }
-
-    function reset() {
-      frozenIds = null;
-      selfCopiedIds.clear();
-    }
-
-    function reconcile(incomingItems) {
-      // 一旦本次打开期间在钉住状态下点击过便签（frozenIds != null），
-      // 即使中途解除钉住也不立刻重排，直到下次重新打开窗口调用 reset() 才恢复最新排序
-      if (!frozenIds) {
-        recordSnapshot(incomingItems);
-        return incomingItems;
-      }
-
-      const byId = new Map();
-      incomingItems.forEach((it) => byId.set(it.id, it));
-
-      const promotedIds = [];
-      for (const it of incomingItems) {
-        const prevTs = seenUpdatedAt.get(it.id);
-        const curTs = stamp(it);
-        const isKnown = frozenIds.includes(it.id);
-
-        if (selfCopiedIds.has(it.id)) {
-          // 窗口内点击复制触发的变动：保持原位，不提到最上面
-          if (prevTs !== undefined && curTs !== prevTs) {
-            seenUpdatedAt.set(it.id, curTs);
-            selfCopiedIds.delete(it.id);
-          }
-        } else if (!isKnown || (prevTs !== undefined && curTs !== prevTs)) {
-          // 其他应用新复制的内容（全新记录或外部再次复制）：实时提到最上面
-          promotedIds.push(it.id);
+  async function pasteItemToCursor(item, options = {}) {
+    const SDK = window.LukitBridge;
+    const keepOpen = Boolean(options.keepOpen);
+    const pasteWhileOpen = Boolean(options.pasteWhileOpen);
+    const isRich = item.kind === "image" || isFilesItem(item);
+    try {
+      await SDK.invoke("clipboardHistory.paste", {
+        id: item.id,
+        keepOpen,
+        pasteWhileOpen,
+      });
+      return true;
+    } catch (err) {
+      if (!isRich && (item.text || item.preview)) {
+        const text = item.text || item.preview;
+        if (!keepOpen) {
+          try {
+            await SDK.invoke("window.hideAndPaste", { text });
+            return true;
+          } catch (_) {}
         }
+        await SDK.invoke("clipboard.write", { text });
+        return true;
       }
-
-      const promotedSet = new Set(promotedIds);
-      const nextOrder = [
-        ...promotedIds,
-        ...frozenIds.filter((id) => byId.has(id) && !promotedSet.has(id)),
-      ];
-      const nextSet = new Set(nextOrder);
-      for (const it of incomingItems) {
-        if (!nextSet.has(it.id)) nextOrder.push(it.id);
-      }
-
-      frozenIds = nextOrder;
-      recordSnapshot(incomingItems);
-      return nextOrder.map((id) => byId.get(id)).filter(Boolean);
+      throw err;
     }
-
-    return { markSelfCopied, reconcile, reset };
-  }
-  function computeListSignature(filtered, opts) {
-    const { settings, selectedIndex, openColorMenuId, totalCount } = opts;
-    const rows = filtered.map((item) => {
-      const color = resolveColor(item, settings);
-      return `${item.id}|${item.updatedAt || item.createdAt || ""}|${item.pinned ? 1 : 0}|${color}`;
-    });
-    return `${totalCount}::${selectedIndex}::${openColorMenuId || ""}::${rows.join(";")}`;
   }
 
-  function bindSafeListInteractions(container, handlers) {
+  function createPinnedOrderController() {
+    let lockedOrder = null;
+    const suppressedIds = new Set();
+
+    return {
+      reset() {
+        lockedOrder = null;
+        suppressedIds.clear();
+      },
+      markSelfCopied(id, currentItems, isPinnedWindow) {
+        if (!isPinnedWindow || !id) return;
+        suppressedIds.add(id);
+        if (!lockedOrder && Array.isArray(currentItems) && currentItems.length > 0) {
+          lockedOrder = currentItems.map((it) => it.id);
+        }
+      },
+      reconcile(serverItems) {
+        if (!Array.isArray(serverItems)) return [];
+        if (!lockedOrder) return serverItems;
+
+        const byId = new Map(serverItems.map((it) => [it.id, it]));
+        const knownSet = new Set(lockedOrder);
+        const newExternal = [];
+        for (const it of serverItems) {
+          if (!knownSet.has(it.id)) newExternal.push(it);
+        }
+
+        const existingOrdered = [];
+        for (const id of lockedOrder) {
+          if (byId.has(id)) existingOrdered.push(byId.get(id));
+        }
+
+        const externalBumped = [];
+        const serverIndexMap = new Map(serverItems.map((it, idx) => [it.id, idx]));
+        const firstNonPinnedServerIdx = serverItems.findIndex((it) => !it.pinned);
+        for (const it of existingOrdered) {
+          if (suppressedIds.has(it.id)) continue;
+          const sIdx = serverIndexMap.get(it.id);
+          const lIdx = lockedOrder.indexOf(it.id);
+          if (
+            (it.pinned && sIdx === 0 && lIdx > 0) ||
+            (!it.pinned && sIdx === firstNonPinnedServerIdx && lIdx > firstNonPinnedServerIdx)
+          ) {
+            externalBumped.push(it);
+          }
+        }
+
+        const bumpedSet = new Set(externalBumped.map((it) => it.id));
+        const pinnedFinal = [];
+        const normalFinal = [];
+        for (const it of [...newExternal, ...externalBumped, ...existingOrdered.filter((x) => !bumpedSet.has(x.id))]) {
+          if (it.pinned) pinnedFinal.push(it);
+          else normalFinal.push(it);
+        }
+
+        const merged = [...pinnedFinal, ...normalFinal];
+        lockedOrder = merged.map((it) => it.id);
+        return merged;
+      },
+    };
+  }
+
+  function computeListSignature(items, extras = "") {
+    if (!Array.isArray(items) || items.length === 0) return `0|${extras}`;
+    const parts = [String(items.length), String(extras)];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      parts.push(`${it.id}:${it.pinned ? 1 : 0}:${it.updatedAt || 0}`);
+    }
+    return parts.join("|");
+  }
+
+  function bindSafeListInteractions(container, onInvoke) {
     let pointerDown = false;
     let deferredRefresh = false;
-    let deferredTimer = null;
-    let actionBusy = false;
+
+    container.addEventListener("pointerdown", () => {
+      pointerDown = true;
+    }, true);
 
     const releasePointer = () => {
       if (!pointerDown) return;
       pointerDown = false;
       if (deferredRefresh) {
         deferredRefresh = false;
-        clearTimeout(deferredTimer);
-        // 延后 140ms 再执行挂起刷新，确保紧随 pointerup 的 click 完整执行不被 DOM 重建打断
-        deferredTimer = setTimeout(() => {
-          if (!pointerDown && typeof handlers.onDeferredRefresh === "function") {
-            handlers.onDeferredRefresh();
-          }
-        }, 140);
+        container.dispatchEvent(new CustomEvent("sticky:deferred-refresh"));
       }
     };
+    window.addEventListener("pointerup", releasePointer, true);
+    window.addEventListener("pointercancel", releasePointer, true);
 
-    container.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      pointerDown = true;
-      clearTimeout(deferredTimer);
-    });
-
-    window.addEventListener("pointerup", releasePointer);
-    window.addEventListener("pointercancel", releasePointer);
-    window.addEventListener("blur", releasePointer);
-
-    container.addEventListener("click", async (e) => {
-      const act = e.target.closest("[data-action]");
-      if (act) {
-        e.preventDefault();
-        e.stopPropagation();
-        const action = act.getAttribute("data-action");
-        const id = act.getAttribute("data-id");
-        const color = act.getAttribute("data-color");
-        if (typeof handlers.onAction === "function") {
-          await handlers.onAction({ action, id, color });
-        }
-        return;
-      }
-
-      if (e.target.closest("[data-stop-prop='true']")) {
-        e.stopPropagation();
-        return;
-      }
-
-      const card = e.target.closest("[data-note-id]");
-      if (!card) return;
-      const targetId = card.getAttribute("data-note-id");
-      const index = Number(card.getAttribute("data-note-index"));
-      if (!targetId || actionBusy) return;
-
-      // 就地切换选中态，避免重建列表 DOM
-      container.querySelectorAll(".sticky-note.is-selected").forEach((el) => {
-        if (el !== card) el.classList.remove("is-selected");
-      });
-      card.classList.add("is-selected");
-
-      actionBusy = true;
-      try {
-        card.classList.add("is-copied");
-        if (typeof handlers.onCardSelect === "function") {
-          await handlers.onCardSelect({ id: targetId, index, card });
-        }
-      } finally {
-        setTimeout(() => card.classList.remove("is-copied"), 220);
-        actionBusy = false;
-      }
+    container.addEventListener("click", (e) => {
+      onInvoke(e);
     });
 
     return {
       isPointerDown: () => pointerDown,
-      requestDeferredRefresh: () => {
-        deferredRefresh = true;
+      requestDeferredRefresh: () => { deferredRefresh = true; },
+    };
+  }
+
+  // Viewport-only IntersectionObserver image loader with concurrency cap
+  function createViewportImageLoader(container, imageCache, sdk) {
+    let observer = null;
+    let inFlight = 0;
+    const MAX_CONCURRENT = 3;
+    const queue = [];
+    const queuedIds = new Set();
+
+    function pump() {
+      while (inFlight < MAX_CONCURRENT && queue.length > 0) {
+        const id = queue.shift();
+        if (imageCache.has(id)) {
+          queuedIds.delete(id);
+          continue;
+        }
+        inFlight += 1;
+        sdk.invoke("clipboardHistory.getImage", { id, full: false })
+          .then((res) => {
+            if (res && res.dataUrl) {
+              imageCache.set(id, res.dataUrl);
+              const slot = container.querySelector(`[data-lazy-img="${CSS.escape(id)}"]`);
+              if (slot) slot.innerHTML = `<img src="${res.dataUrl}" alt="剪贴板图片" decoding="async" />`;
+            } else {
+              imageCache.set(id, "__ERR__");
+            }
+          })
+          .catch(() => {
+            imageCache.set(id, "__ERR__");
+          })
+          .finally(() => {
+            inFlight -= 1;
+            queuedIds.delete(id);
+            pump();
+          });
+      }
+    }
+
+    function ensureObserver() {
+      if (observer || typeof IntersectionObserver !== "function") return;
+      observer = new IntersectionObserver((entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const el = entry.target;
+          const id = el.getAttribute("data-lazy-img");
+          observer.unobserve(el);
+          if (!id || imageCache.has(id) || queuedIds.has(id)) continue;
+          queuedIds.add(id);
+          queue.push(id);
+        }
+        pump();
+      }, { root: container, rootMargin: "160px" });
+    }
+
+    return {
+      observeNew() {
+        const slots = container.querySelectorAll("[data-lazy-img]");
+        if (!slots.length) return;
+        ensureObserver();
+        if (!observer) {
+          slots.forEach((el) => {
+            const id = el.getAttribute("data-lazy-img");
+            if (id && !imageCache.has(id) && !queuedIds.has(id)) {
+              queuedIds.add(id);
+              queue.push(id);
+            }
+          });
+          pump();
+          return;
+        }
+        slots.forEach((el) => {
+          const id = el.getAttribute("data-lazy-img");
+          if (id && !imageCache.has(id) && !el.querySelector("img")) {
+            observer.observe(el);
+          }
+        });
+      },
+      disconnect() {
+        if (observer) observer.disconnect();
+        queue.length = 0;
+        queuedIds.clear();
       },
     };
   }
@@ -634,27 +706,30 @@ window.StickyShared = (function () {
     FEATURE_CODE,
     EDGE_PAGE_ID,
     EDGE_WINDOW_LABEL,
-    COLORS,
+    NOTE_TYPES,
+    DEFAULT_TYPE_COLORS,
     DEFAULT_SETTINGS,
     EDGE_META,
     TYPE_META,
+    normalizeHex,
+    applyTypeColorVars,
     escapeHtml,
     isFilesItem,
     hasPreviewImage,
     getSearchableText,
     classifyItem,
-    resolveColor,
     buildEdgeWindowSpec,
+    computeEdgeLogicalBounds,
     loadSettings,
     saveSettings,
     getEdgeShortcut,
     formatShortcutFromEvent,
     renderNoteCard,
-    showToast,
     copyItemToClipboard,
     pasteItemToCursor,
     createPinnedOrderController,
     computeListSignature,
     bindSafeListInteractions,
+    createViewportImageLoader,
   };
 })();
