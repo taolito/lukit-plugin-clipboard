@@ -17,7 +17,7 @@
     edgeShortcut: "",
     query: "",
     typeFilter: "all",
-    selectedIndex: -1,
+    selectedIndex: 0,
     drawerPinned: false,
     clearConfirm: false,
     imageCache: new Map(),
@@ -168,8 +168,10 @@
   function renderNotes(force = false) {
     const filtered = computeFilteredItems();
     state.filtered = filtered;
-    if (state.selectedIndex >= filtered.length) {
-      state.selectedIndex = -1;
+    if (filtered.length === 0) {
+      state.selectedIndex = 0;
+    } else if (state.selectedIndex >= filtered.length) {
+      state.selectedIndex = Math.max(0, filtered.length - 1);
     }
 
     const sig = Shared.computeListSignature(filtered, `${state.typeFilter}:${state.query}`);
@@ -322,7 +324,7 @@
   // Event Bindings
   $("edgeSearchInput").addEventListener("input", (e) => {
     state.query = e.target.value || "";
-    state.selectedIndex = -1;
+    state.selectedIndex = 0;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => renderNotes(false), 45);
   });
@@ -331,7 +333,7 @@
     const dot = e.target.closest(".color-dot");
     if (!dot) return;
     state.typeFilter = dot.dataset.type;
-    state.selectedIndex = -1;
+    state.selectedIndex = 0;
     renderTypeColorDots();
     renderNotes(true);
   });
@@ -455,10 +457,10 @@
     }
     if (lifeState === "hidden") {
       orderCtrl.reset();
-      state.selectedIndex = -1;
+      state.selectedIndex = 0;
     } else if (lifeState === "shown") {
       orderCtrl.reset();
-      state.selectedIndex = -1;
+      state.selectedIndex = 0;
       refreshAll(true).then(() => ensureProperEdgeBounds(state.settings.edgeDirection));
     }
   });

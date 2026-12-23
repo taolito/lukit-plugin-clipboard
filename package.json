@@ -1,6 +1,6 @@
 {
   "name": "lukit-plugin-clipboard",
-  "version": "0.2.11",
+  "version": "0.2.12",
   "private": true,
   "type": "module",
   "description": "融合多彩实体便签质感与 Fluent 2 柔雾美学的 Lukit 剪切板历史插件",

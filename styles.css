@@ -443,7 +443,7 @@ body.mode-edge .app-shell {
 }
 .note-card.is-selected {
   border-color: var(--note-top);
-  box-shadow: inset 0 0 0 1px var(--note-top);
+  box-shadow: 0 0 0 1.5px var(--note-top);
 }
 
 /* Dynamic Type Color Mappings */
@@ -485,9 +485,7 @@ body.mode-edge .app-shell {
   transition: opacity 0.1s ease;
   flex-shrink: 0;
 }
-.note-card:hover .note-actions,
-.note-card.is-selected .note-actions,
-.note-card.is-pinned .note-actions {
+.note-card:hover .note-actions {
   opacity: 1;
 }
 
