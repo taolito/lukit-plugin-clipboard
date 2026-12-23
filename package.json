@@ -1,6 +1,6 @@
 {
   "name": "lukit-plugin-clipboard",
-  "version": "0.2.15",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "融合多彩实体便签质感与 Fluent 2 柔雾美学的 Lukit 剪切板历史插件",
@@ -12,6 +12,6 @@
     "sync:sdk": "node -e \"import('node:fs').then(fs => fs.copyFileSync('node_modules/@taolito/lukit-plugin-sdk/lukit-sdk.js', 'lukit-sdk.js'))\""
   },
   "dependencies": {
-    "@taolito/lukit-plugin-sdk": "^0.1.4"
+    "@taolito/lukit-plugin-sdk": "^0.2.0"
   }
 }

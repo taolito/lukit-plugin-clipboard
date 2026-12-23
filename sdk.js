@@ -1,6 +1,6 @@
-/* Lukit Clipboard Plugin Bridge built on official @taolito/lukit-plugin-sdk (lukit-sdk.js)
- * Delegates core IPC, route, input, theme, and escape transport to window.LukitSDK.createClient,
- * while syncing DOM theme attributes and listening to clipboard-specific host push events.
+/* Lukit Clipboard Plugin Bridge built on official @taolito/lukit-plugin-sdk v0.2.0 (Protocol v2)
+ * Delegates all IPC, enter, route, input, theme, lifecycle, pinned, clipboard, and escape events
+ * to window.LukitSDK.createClient while keeping DOM theme attributes synchronized.
  */
 (function () {
   if (!window.LukitSDK || typeof window.LukitSDK.createClient !== "function") {
@@ -33,38 +33,37 @@
     themeListeners.forEach((cb) => cb({ resolvedTheme: resolved, material }));
   }
 
+  client.onEnter((ev) => {
+    if (ev && ev.theme) {
+      applyThemePayload(ev.theme);
+    }
+  });
+
   client.onThemeChange((theme) => {
     applyThemePayload(theme);
   });
 
-  window.addEventListener("message", (event) => {
-    const data = event.data;
-    if (!data || typeof data !== "object") return;
+  client.onLifecycle((ev) => {
+    const payload = {
+      state: ev && ev.state === "hidden" ? "hidden" : "shown",
+      reason: ev && typeof ev.reason === "string" ? ev.reason : "",
+      pinned: ev && typeof ev.pinned === "boolean" ? ev.pinned : undefined,
+    };
+    lifecycleListeners.forEach((cb) => cb(payload));
+  });
 
-    if (data.type === "lukit:lifecycle") {
-      const payload = {
-        state: data.state === "hidden" ? "hidden" : "shown",
-        reason: typeof data.reason === "string" ? data.reason : "",
-        pinned: typeof data.pinned === "boolean" ? data.pinned : undefined,
-      };
-      lifecycleListeners.forEach((cb) => cb(payload));
-      return;
-    }
+  client.onPinnedChange((ev) => {
+    const pinned = Boolean(ev && ev.pinned);
+    pinnedListeners.forEach((cb) => cb({ pinned }));
+  });
 
-    if (data.type === "lukit:pinned-changed") {
-      const pinned = Boolean(data.pinned);
-      pinnedListeners.forEach((cb) => cb({ pinned }));
-      return;
-    }
-
-    if (data.type === "lukit:clipboard-changed") {
-      const payload = {
-        id: data.id || null,
-        kind: data.kind || null,
-        updatedAt: typeof data.updatedAt === "number" ? data.updatedAt : Date.now(),
-      };
-      clipboardChangedListeners.forEach((cb) => cb(payload));
-    }
+  client.onClipboardChange((ev) => {
+    const payload = {
+      id: (ev && ev.id) || null,
+      kind: (ev && ev.kind) || null,
+      updatedAt: ev && typeof ev.updatedAt === "number" ? ev.updatedAt : Date.now(),
+    };
+    clipboardChangedListeners.forEach((cb) => cb(payload));
   });
 
   async function initTheme() {
@@ -89,8 +88,11 @@
       return client.escape();
     },
     initTheme,
+    onEnter(cb) {
+      return client.onEnter(cb);
+    },
     onInput(cb) {
-      return client.onInput(cb);
+      return client.onInput((value, meta) => cb(value, meta));
     },
     onTheme(cb) {
       themeListeners.add(cb);
@@ -102,6 +104,7 @@
           route: ev.route || null,
           params: ev.params || null,
           pageId: ev.pageId || null,
+          seq: ev.seq,
         });
       });
     },
